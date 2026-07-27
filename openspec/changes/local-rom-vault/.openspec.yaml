@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-07-26
+goal: Single-binary desktop app (Tauri+Rust) that scans folders for ROMs,
+  indexes them by platform in SQLite, serves a Web UI for browsing/downloading
+  from any LAN device, and tracks last-downloaded timestamps.

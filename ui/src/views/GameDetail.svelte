@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { createEventDispatcher, onMount } from "svelte";
+  import { api, formatSize, relativeTime, type Game, type Platform } from "../api";
+  import { platformDisplayName, platformGlyph } from "../platformVisuals";
+
+  export let id: number;
+  const dispatch = createEventDispatcher<{ navigate: string }>();
+
+  let game: Game | null = null;
+  let allPlatforms: Platform[] = [];
+  let loading = true;
+  let error: string | null = null;
+  let session: { is_admin: boolean } = { is_admin: false };
+
+  async function load() {
+    loading = true;
+    error = null;
+    try {
+      const [g, s] = await Promise.all([api.game(id), api.session()]);
+      game = g;
+      session = s;
+      if (s.is_admin) allPlatforms = await api.platforms();
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(load);
+
+  let savingPlatform = false;
+  async function reclassify(e: Event) {
+    const sel = e.target as HTMLSelectElement;
+    const val = sel.value ? Number(sel.value) : null;
+    if (!game) return;
+    savingPlatform = true;
+    try {
+      await api.games_admin.setPlatform(game.id, val);
+      await load();
+    } catch (err) {
+      error = (err as Error).message;
+    } finally {
+      savingPlatform = false;
+    }
+  }
+</script>
+
+<section>
+  <button class="btn-ghost mb-4 px-2 text-xs" on:click={() => dispatch("navigate", `/platforms/${game?.platform.key ?? ""}`)}>
+    ← Back
+  </button>
+
+  {#if loading}
+    <div class="bento mt-4">
+      <div class="cell span-6"><div class="cell-title">Loading…</div></div>
+    </div>
+  {:else if error}
+    <p class="mt-8 text-rose-400">{error}</p>
+  {:else if game}
+    <div class="bento mt-4">
+      <div class="hero-cell span-2 row-2 flex items-center justify-center text-center">
+        <div>
+          <div
+            class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border text-base font-semibold"
+            style={`color: ${game.platform.color}; border-color: ${game.platform.color}33; background: ${game.platform.color}1a`}
+          >
+            {platformGlyph(game.platform.key, game.platform.display_name)}
+          </div>
+          <p class="cell-eyebrow">{platformDisplayName(game.platform.key, game.platform.display_name)}</p>
+        </div>
+      </div>
+
+      <div class="span-4">
+        <p class="cell-eyebrow">Title</p>
+        <h2 class="text-xl font-semibold tracking-tight">{game.display_title}</h2>
+        <div class="mt-6">
+          <a class="btn-primary" href={api.downloadUrl(game.id)} download>
+            Download
+          </a>
+        </div>
+      </div>
+
+      <div class="cell span-2">
+        <p class="cell-eyebrow">File</p>
+        <p class="break-all font-mono text-xs text-zinc-300">{game.file_name}</p>
+      </div>
+
+      <div class="cell span-2">
+        <p class="cell-eyebrow">Size</p>
+        <p class="cell-title">{formatSize(game.size_bytes)}</p>
+      </div>
+
+      <div class="cell span-2">
+        <p class="cell-eyebrow">Last download</p>
+        <p class="cell-title">{relativeTime(game.last_downloaded_at)}</p>
+      </div>
+
+      {#if session.is_admin}
+        <div class="cell span-6">
+          <p class="cell-eyebrow">Reclassify platform</p>
+          <select
+            class="input mt-2 max-w-md"
+            value={game.platform.id}
+            on:change={reclassify}
+            disabled={savingPlatform}
+          >
+            {#each allPlatforms as p (p.id)}
+              <option value={p.id}>{p.display_name}</option>
+            {/each}
+            <option value="">(clear override)</option>
+          </select>
+        </div>
+      {/if}
+    </div>
+  {/if}
+</section>
