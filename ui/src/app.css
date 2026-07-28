@@ -44,6 +44,12 @@ body {
   }
 }
 
+@keyframes scan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @layer components {
   .app-shell {
     min-height: 100%;
@@ -213,6 +219,27 @@ body {
     transform: translateY(0.5px);
   }
 
+  .btn:disabled,
+  .btn-primary:disabled,
+  .btn-danger:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn:disabled:hover,
+  .btn-primary:disabled:hover,
+  .btn-danger:disabled:hover {
+    background: var(--cell-hi);
+    border-color: var(--hairline);
+  }
+
+  .scan-spinner {
+    @apply h-4 w-4 shrink-0 rounded-full border-2;
+    border-color: currentColor;
+    border-right-color: transparent;
+    animation: scan-spin 700ms linear infinite;
+  }
+
   .btn-primary {
     @apply btn;
     color: #e8edff;
@@ -305,5 +332,11 @@ body {
   .divider {
     @apply h-px w-full;
     background: var(--hairline);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-spinner {
+    animation: none;
   }
 }
