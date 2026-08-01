@@ -27,7 +27,7 @@ fn default_kind() -> String {
     "local".to_string()
 }
 
-fn normalized_for_compare(path: &StdPath) -> String {
+pub(crate) fn normalized_for_compare(path: &StdPath) -> String {
     let mut s = path.to_string_lossy().trim().to_string();
     if cfg!(windows) {
         s = s.replace('/', "\\");
@@ -41,7 +41,7 @@ fn normalized_for_compare(path: &StdPath) -> String {
     s
 }
 
-fn normalize_source_path(raw: &str) -> PathBuf {
+pub(crate) fn normalize_source_path(raw: &str) -> PathBuf {
     let mut p = PathBuf::from(raw.trim());
     if let Ok(canonical) = std::fs::canonicalize(&p) {
         p = canonical;

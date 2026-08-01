@@ -145,6 +145,27 @@ A read-only JSON API is available for scripting/integration:
 
 Admin-only (localhost): `/api/sources`, `/api/sources/{id}/scan`, `/api/games/{id}/platform`.
 
+## MCP (AI agent integration)
+
+kivotos exposes a **Model Context Protocol** server over Streamable HTTP at
+`/mcp` (loopback-only, same policy as admin routes). AI agents with an MCP
+client can drive the library directly: register vaults, scan, browse, and
+reclassify games.
+
+Tools: `list_vaults`, `create_vault`, `remove_vault`, `scan_vault`,
+`scan_all_vaults`, `list_platforms`, `list_games`, `get_game`,
+`set_game_platform`, `library_stats`.
+
+Connect Hermes Agent (or any MCP client) with:
+
+```yaml
+mcp_servers:
+  kivotos:
+    url: "http://127.0.0.1:7300/mcp"
+```
+
+Tools appear as `mcp_kivotos_*`. Requires the kivotos app to be running.
+
 ## License
 
 Personal project. See repository for details.
