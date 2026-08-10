@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/server", "crates/app"]
+members = ["crates/core", "crates/metadata", "crates/server", "crates/app"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["alex"]
@@ -12,6 +12,7 @@ repository = "https://github.com/alex/kivotos"
 
 [workspace.dependencies]
 kivotos-core = { path = "crates/core" }
+kivotos-metadata = { path = "crates/metadata" }
 kivotos-server = { path = "crates/server" }
 
 tokio = { version = "1", features = ["full"] }
@@ -37,6 +38,8 @@ wry = { version = "0.55", default-features = false }
 tao = "0.34"
 tray-icon = "0.24"
 qrcode = "0.14"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+md-5 = "0.10"
 
 [profile.release]
 opt-level = 3

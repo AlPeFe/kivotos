@@ -5,6 +5,7 @@ pub mod browse;
 pub mod download;
 pub mod error;
 pub mod mcp;
+pub mod metadata;
 pub mod session;
 pub mod static_files;
 
@@ -35,7 +36,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/games/{id}", get(browse::get_game))
         // ROM download (public, but tracked)
         .route("/api/roms/{id}/download", get(download::download_rom))
-        // Admin (loopback-only)
+        // Admin (loopback or admin token)
         .route("/api/sources", get(admin::list_sources).post(admin::add_source))
         .route("/api/sources/scan-all", post(admin::scan_all_sources))
         .route(
@@ -44,8 +45,10 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/sources/{id}/scan", post(admin::scan_source))
         .route("/api/games/{id}/platform", patch(admin::set_platform_override))
-        // MCP server (loopback-only, AI agent integration)
-        .merge(mcp::mcp_router(state.db.clone()))
+        // Metadata & settings (admin where marked, media is public)
+        .merge(metadata::router())
+        // MCP server (loopback or admin token, AI agent integration)
+        .merge(mcp::mcp_router(state.db.clone(), state.cfg.clone()))
         // Static UI fallback (catch-all, mounted last)
         .merge(static_files::router())
         .with_state(state)
@@ -78,7 +81,15 @@ async fn openapi(State(_state): State<AppState>) -> Json<serde_json::Value> {
             "/api/sources/{id}": { "delete": { "summary": "Delete source (admin only)" } },
             "/api/sources/{id}/scan": { "post": { "summary": "Scan one source (admin only)" } },
             "/api/sources/scan-all": { "post": { "summary": "Scan all sources (admin only)" } },
-            "/api/games/{id}/platform": { "patch": { "summary": "Set platform override (admin only)" } }
+            "/api/games/{id}/platform": { "patch": { "summary": "Set platform override (admin only)" } },
+            "/api/settings": {
+                "get": { "summary": "Read provider settings (admin only)" },
+                "put": { "summary": "Update provider settings (admin only)" }
+            },
+            "/api/settings/test": { "post": { "summary": "Validate provider credentials (admin only)" } },
+            "/api/games/{id}/scrape": { "post": { "summary": "Scrape metadata for a game (admin only)" } },
+            "/api/scrape-all": { "post": { "summary": "Scrape all games without metadata (admin only)" } },
+            "/media/{game_id}/{file}": { "get": { "summary": "Serve cached media (public)" } }
         }
     }))
 }

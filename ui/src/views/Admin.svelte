@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, type Source, type Session } from "../api";
+  import { api, getAdminToken, setAdminToken, type Source, type Session } from "../api";
 
   let session: Session = { is_admin: false };
   let sources: Source[] = [];
@@ -12,6 +12,8 @@
   let label = "";
   let adding = false;
   let scanMsg: string | null = null;
+  let tokenInput = "";
+  let scrapingAll = false;
   let activeScan: number | "all" | null = null;
 
   function friendlyError(err: unknown): string {
@@ -100,6 +102,34 @@
       activeScan = null;
     }
   }
+
+  async function connectToken() {
+    setAdminToken(tokenInput.trim() || null);
+    tokenInput = "";
+    await load();
+  }
+
+  function clearToken() {
+    setAdminToken(null);
+    tokenInput = "";
+    load();
+  }
+
+  async function scrapeAll() {
+    if (scrapingAll) return;
+    scrapingAll = true;
+    error = null;
+    scanMsg = null;
+    try {
+      const r = await api.scrape.all();
+      scanMsg = `scrape: ${r.attempted} attempted · ${r.scraped} scraped · ${r.failed} failed`;
+      await load(false);
+    } catch (e) {
+      error = friendlyError(e);
+    } finally {
+      scrapingAll = false;
+    }
+  }
 </script>
 
 <section>
@@ -112,8 +142,29 @@
       <div class="cell span-6"><div class="cell-title">Loading…</div></div>
     </div>
   {:else if !session.is_admin}
-    <div class="empty-state mt-6">
-      <p class="text-sm">Source actions require access from the host.</p>
+    <div class="cell span-6 mt-6">
+      <p class="cell-eyebrow">Admin access</p>
+      <p class="cell-meta mb-3">
+        {#if getAdminToken()}
+          El token guardado no es válido (o ha cambiado). Actualízalo:
+        {:else}
+          Estas acciones requieren el token de administrador — lo configuras en
+          Settings (desde el host) y lo introduces aquí para administrar desde
+          este dispositivo.
+        {/if}
+      </p>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <input
+          class="input max-w-md"
+          type="password"
+          placeholder="Admin token"
+          bind:value={tokenInput}
+        />
+        <button class="btn" on:click={connectToken} disabled={!tokenInput.trim()}>Connect</button>
+        {#if getAdminToken()}
+          <button class="btn-danger" on:click={clearToken}>Clear token</button>
+        {/if}
+      </div>
     </div>
   {:else}
     {#if error}

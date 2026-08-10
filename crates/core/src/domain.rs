@@ -114,3 +114,30 @@ impl Game {
         self.platform_override.unwrap_or(self.platform_id)
     }
 }
+
+/// Scraped metadata for a game (one row in `game_metadata`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameMetadata {
+    pub game_id: i64,
+    pub screenscraper_id: Option<i64>,
+    pub sgdb_id: Option<i64>,
+    pub title: Option<String>,
+    pub synopsis: Option<String>,
+    pub developer: Option<String>,
+    pub publisher: Option<String>,
+    pub genres: Option<String>,
+    pub release_date: Option<String>,
+    pub rating: Option<f64>,
+    pub players: Option<String>,
+    /// Local URL (e.g. `/media/{game_id}/cover.png`) or remote URL.
+    pub cover_url: Option<String>,
+    pub background_url: Option<String>,
+    pub logo_url: Option<String>,
+    pub scraped_at: OffsetDateTime,
+}
+
+impl GameMetadata {
+    pub fn is_scraped(&self) -> bool {
+        self.screenscraper_id.is_some() || self.sgdb_id.is_some()
+    }
+}

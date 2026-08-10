@@ -31,6 +31,21 @@
   onMount(load);
 
   let savingPlatform = false;
+  let scraping = false;
+
+  async function scrape() {
+    if (!game) return;
+    scraping = true;
+    error = null;
+    try {
+      await api.scrape.game(game.id);
+      await load();
+    } catch (err) {
+      error = (err as Error).message;
+    } finally {
+      scraping = false;
+    }
+  }
   async function reclassify(e: Event) {
     const sel = e.target as HTMLSelectElement;
     const val = sel.value ? Number(sel.value) : null;
@@ -77,13 +92,46 @@
 
       <div class="span-4">
         <p class="cell-eyebrow">Title</p>
-        <h2 class="text-xl font-semibold tracking-tight">{game.display_title}</h2>
-        <div class="mt-6">
+        <h2 class="text-xl font-semibold tracking-tight">
+          {game.metadata?.title ?? game.display_title}
+        </h2>
+        {#if game.metadata?.synopsis}
+          <p class="mt-3 text-sm leading-relaxed text-zinc-300">{game.metadata.synopsis}</p>
+        {/if}
+        {#if game.metadata}
+          <div class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-zinc-400">
+            {#if game.metadata.developer}<span>Dev: <span class="text-zinc-200">{game.metadata.developer}</span></span>{/if}
+            {#if game.metadata.publisher}<span>Pub: <span class="text-zinc-200">{game.metadata.publisher}</span></span>{/if}
+            {#if game.metadata.release_date}<span>{game.metadata.release_date}</span>{/if}
+            {#if game.metadata.rating}<span>★ {game.metadata.rating.toFixed(1)}</span>{/if}
+            {#if game.metadata.players}<span>{game.metadata.players} players</span>{/if}
+          </div>
+          {#if game.metadata.genres}
+            <p class="mt-2 text-xs text-cyan-400">{game.metadata.genres}</p>
+          {/if}
+        {/if}
+        <div class="mt-6 flex items-center gap-3">
           <a class="btn-primary" href={api.downloadUrl(game.id)} download>
             Download
           </a>
+          {#if session.is_admin}
+            <button class="btn" on:click={scrape} disabled={scraping}>
+              {scraping ? "Scraping…" : game.metadata ? "Re-scrape" : "Scrape metadata"}
+            </button>
+          {/if}
         </div>
       </div>
+
+      {#if game.metadata?.cover_url}
+        <div class="hero-cell span-2 flex items-center justify-center">
+          <img
+            src={game.metadata.cover_url}
+            alt={game.display_title}
+            class="max-h-72 rounded border border-[var(--hairline)] object-contain"
+            loading="lazy"
+          />
+        </div>
+      {/if}
 
       <div class="cell span-2">
         <p class="cell-eyebrow">File</p>

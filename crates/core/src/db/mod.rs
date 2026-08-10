@@ -5,7 +5,9 @@
 //! `platforms`).
 
 pub mod games;
+pub mod metadata;
 pub mod platforms;
+pub mod settings;
 pub mod sources;
 
 mod embedded {

@@ -42,7 +42,7 @@ async fn harness() -> Harness {
     let db = Arc::new(kivotos_core::db::Database::open_in_memory().unwrap());
     let cfg = kivotos_core::Config::from_env().unwrap();
     Harness {
-        state: AppState { db, cfg },
+        state: AppState::new(db, cfg),
         _tmp: tmp,
     }
 }

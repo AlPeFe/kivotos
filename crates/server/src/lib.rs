@@ -16,6 +16,16 @@ pub use routes::AppError;
 pub struct AppState {
     pub db: std::sync::Arc<kivotos_core::db::Database>,
     pub cfg: kivotos_core::Config,
+    /// Directory where scraped media (covers, heroes, logos) are cached,
+    /// served back under `/media/*`.
+    pub media_dir: std::path::PathBuf,
+}
+
+impl AppState {
+    pub fn new(db: std::sync::Arc<kivotos_core::db::Database>, cfg: kivotos_core::Config) -> Self {
+        let media_dir = cfg.data_dir.join("media");
+        Self { db, cfg, media_dir }
+    }
 }
 
 /// Build the axum router with all routes wired up. The router requires

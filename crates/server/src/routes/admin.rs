@@ -1,5 +1,7 @@
-//! Admin (loopback-only) routes: add/remove sources, trigger scans, and
-//! reclassify games.
+//! Admin routes: add/remove sources, trigger scans, and reclassify games.
+//!
+//! All admin routes require either a loopback connection (host machine) or a
+//! valid admin token (`X-Admin-Token` header) — see `routes::session`.
 
 use std::net::SocketAddr;
 use std::path::{Path as StdPath, PathBuf};
@@ -7,13 +9,14 @@ use std::path::{Path as StdPath, PathBuf};
 use axum::{
     Json,
     extract::{ConnectInfo, Path, State},
+    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use crate::AppState;
 use crate::routes::AppError;
-use crate::routes::session::require_admin_or_forbidden;
+use crate::routes::session::require_admin;
 
 #[derive(Deserialize)]
 pub struct AddSourceBody {
@@ -82,8 +85,9 @@ fn to_dto(s: kivotos_core::domain::Source) -> SourceDto {
 pub async fn list_sources(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> Result<Json<Vec<SourceDto>>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
     let sources = tokio::task::spawn_blocking({
         let db = state.db.clone();
         move || kivotos_core::db::sources::list(&db)
@@ -95,9 +99,10 @@ pub async fn list_sources(
 pub async fn add_source(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(body): Json<AddSourceBody>,
 ) -> Result<Json<SourceDto>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
 
     let kind = kivotos_core::domain::SourceKind::parse(&body.kind)
         .ok_or_else(|| AppError::bad_request(format!("unknown source kind: {}", body.kind)))?;
@@ -148,9 +153,10 @@ pub async fn add_source(
 pub async fn delete_source(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
     tokio::task::spawn_blocking({
         let db = state.db.clone();
         move || kivotos_core::db::sources::remove(&db, id)
@@ -162,9 +168,10 @@ pub async fn delete_source(
 pub async fn scan_source(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
     let source = tokio::task::spawn_blocking({
         let db = state.db.clone();
         move || kivotos_core::db::sources::get(&db, id)
@@ -189,8 +196,9 @@ pub async fn scan_source(
 pub async fn scan_all_sources(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
     let sources = tokio::task::spawn_blocking({
         let db = state.db.clone();
         move || kivotos_core::db::sources::list(&db)
@@ -227,10 +235,11 @@ pub struct SetPlatformBody {
 pub async fn set_platform_override(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(id): Path<i64>,
     Json(body): Json<SetPlatformBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_admin_or_forbidden(&addr)?;
+    require_admin(&state, &addr, &headers).await?;
     tokio::task::spawn_blocking({
         let db = state.db.clone();
         move || kivotos_core::db::games::set_platform_override(&db, id, body.platform_id)

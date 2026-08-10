@@ -30,7 +30,7 @@ fn main() -> Result<()> {
 
     let db = Database::open(&cfg.db_path()).context("opening database")?;
     let db = Arc::new(db);
-    let state = AppState { db, cfg: cfg.clone() };
+    let state = AppState::new(db, cfg.clone());
 
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), cfg.port);
     let _server_handle = spawn_server(state, addr)?;

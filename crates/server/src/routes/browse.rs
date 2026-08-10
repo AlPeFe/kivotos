@@ -46,6 +46,9 @@ pub struct GameDto {
     pub platform: PlatformSummaryDto,
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_downloaded_at: Option<OffsetDateTime>,
+    /// Scraped metadata (populated on the game detail endpoint).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<kivotos_core::domain::GameMetadata>,
 }
 
 #[derive(Serialize)]
@@ -170,6 +173,7 @@ pub async fn list_games(
             size_bytes: g.size_bytes,
             platform: plat,
             last_downloaded_at: g.last_downloaded_at,
+            metadata: None,
         });
     }
 
@@ -193,6 +197,14 @@ pub async fn get_game(
     .ok_or_else(|| AppError::not_found(format!("game {id} not found")))?;
 
     let plat = resolve_platform_summary(&state, game.effective_platform_id()).await?;
+
+    let metadata = tokio::task::spawn_blocking({
+        let db = state.db.clone();
+        let gid = game.id;
+        move || kivotos_core::db::metadata::get(&db, gid)
+    })
+    .await??;
+
     Ok(Json(GameDto {
         id: game.id,
         source_id: game.source_id,
@@ -202,6 +214,7 @@ pub async fn get_game(
         size_bytes: game.size_bytes,
         platform: plat,
         last_downloaded_at: game.last_downloaded_at,
+        metadata,
     }))
 }
 

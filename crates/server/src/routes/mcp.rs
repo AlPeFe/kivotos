@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use axum::{
     Router,
-    extract::{ConnectInfo, Request},
+    extract::{ConnectInfo, Request, State},
     http::StatusCode,
     middleware::Next,
     response::Response,
@@ -56,10 +56,24 @@ where
         .map_err(|e| internal(e))
 }
 
-/// MCP service root: holds the shared catalog database.
+/// MCP service root: holds the shared catalog database and metadata state.
 #[derive(Clone)]
 pub struct KivotosMcp {
     db: Arc<Database>,
+    cfg: kivotos_core::Config,
+    media_dir: std::path::PathBuf,
+}
+
+impl KivotosMcp {
+    /// Build a server `AppState` from this MCP service (used to reuse the
+    /// HTTP metadata handler logic).
+    fn app_state(&self) -> crate::AppState {
+        crate::AppState {
+            db: self.db.clone(),
+            cfg: self.cfg.clone(),
+            media_dir: self.media_dir.clone(),
+        }
+    }
 }
 
 #[tool_router(server_handler, vis = "pub")]
@@ -290,6 +304,73 @@ impl KivotosMcp {
             "last_scan_at": last_scan_ts.map(|t| t.to_string()),
         }))
     }
+
+    /// Scrape a game's metadata from ScreenScraper + SteamGridDB and persist
+    /// it. Media (cover, background, logo) is downloaded into the local cache.
+    #[tool]
+    async fn scrape_game(
+        &self,
+        Parameters(req): Parameters<IdRequest>,
+    ) -> Result<String, ErrorData> {
+        let state = self.app_state();
+        let res = crate::routes::metadata::scrape_game_inner(&state, req.id).await;
+        ok_json(&res)
+    }
+
+    /// Fetch the scraped metadata row for a game, or an empty object.
+    #[tool]
+    async fn get_game_metadata(
+        &self,
+        Parameters(req): Parameters<IdRequest>,
+    ) -> Result<String, ErrorData> {
+        let db = self.db.clone();
+        let meta = spawn_db(move || kivotos_core::db::metadata::get(&db, req.id)).await?;
+        ok_json(&meta)
+    }
+
+    /// List the metadata provider configuration (ScreenScraper credentials,
+    /// SteamGridDB key, region/language). The admin token is never returned.
+    #[tool]
+    async fn list_settings(&self) -> Result<String, ErrorData> {
+        let db = self.db.clone();
+        let all = spawn_db(move || kivotos_core::db::settings::get_all(&db)).await?;
+        let filtered: std::collections::HashMap<_, _> = all
+            .into_iter()
+            .filter(|(k, _)| *k != crate::routes::session::ADMIN_TOKEN_SETTING_KEY)
+            .collect();
+        ok_json(&filtered)
+    }
+
+    /// Update provider settings. Accepts a map of known setting fields
+    /// (`screenscraper_devid`, `screenscraper_devpassword`, `screenscraper_ssid`,
+    /// `screenscraper_sspassword`, `screenscraper_region`, `screenscraper_langue`,
+    /// `steamgriddb_api_key`, `admin_token`). Returns the saved values.
+    #[tool]
+    async fn update_settings(
+        &self,
+        Parameters(req): Parameters<UpdateSettingsRequest>,
+    ) -> Result<String, ErrorData> {
+        let known = crate::routes::metadata::known_keys();
+        let mut entries: Vec<(String, String)> = Vec::new();
+        for (field, storage_key) in known {
+            if let Some(v) = req.values.get(*field) {
+                entries.push((storage_key.to_string(), v.clone()));
+            }
+        }
+        if entries.is_empty() {
+            return Err(ErrorData::invalid_params("no recognized settings provided", None));
+        }
+        let db = self.db.clone();
+        spawn_db(move || {
+            let refs: Vec<(&str, &str)> =
+                entries.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            kivotos_core::db::settings::set_many(&db, &refs)
+        })
+        .await?;
+        let db = self.db.clone();
+        let all = spawn_db(move || kivotos_core::db::settings::get_all(&db)).await?;
+        ok_json(&all)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -342,29 +423,58 @@ pub struct SetPlatformRequest {
     pub platform_id: Option<i64>,
 }
 
-/// Build the `/mcp` router segment. Loopback-only, same policy as admin.
-pub fn mcp_router(db: std::sync::Arc<Database>) -> Router<crate::AppState> {
+/// Arguments for `update_settings`.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct UpdateSettingsRequest {
+    /// Map of known setting fields to update (see tool description).
+    pub values: std::collections::HashMap<String, String>,
+}
+
+/// Build the `/mcp` router segment. Loopback or valid admin token.
+pub fn mcp_router(
+    db: std::sync::Arc<Database>,
+    cfg: kivotos_core::Config,
+) -> Router<crate::AppState> {
+    let media_dir = cfg.data_dir.join("media");
+    let cfg_for_state = cfg.clone();
+    let media_dir_for_state = media_dir.clone();
+    let db_for_state = db.clone();
     let service = StreamableHttpService::new(
-        move || Ok(KivotosMcp { db: db.clone() }),
+        move || {
+            Ok(KivotosMcp {
+                db: db.clone(),
+                cfg: cfg.clone(),
+                media_dir: media_dir.clone(),
+            })
+        },
         Arc::new(LocalSessionManager::default()),
         StreamableHttpServerConfig::default(),
     );
 
     Router::<crate::AppState>::new()
         .nest_service("/mcp", service)
-        .layer(axum::middleware::from_fn(mcp_loopback_guard))
+        .layer(axum::middleware::from_fn_with_state(
+            crate::AppState {
+                db: db_for_state,
+                cfg: cfg_for_state,
+                media_dir: media_dir_for_state,
+            },
+            mcp_admin_guard,
+        ))
 }
 
-/// Reject MCP requests coming from anything but loopback.
-async fn mcp_loopback_guard(
+/// Reject MCP requests coming from anything but loopback or a valid admin token.
+async fn mcp_admin_guard(
+    State(state): State<crate::AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    if !is_loopback(&addr) {
+    let headers = request.headers();
+    if !crate::routes::session::is_admin_request(&state, &addr, headers).await {
         return Response::builder()
             .status(StatusCode::FORBIDDEN)
-            .body("mcp endpoint is loopback-only".into())
+            .body("mcp endpoint requires localhost or a valid X-Admin-Token".into())
             .expect("static body");
     }
     next.run(request).await

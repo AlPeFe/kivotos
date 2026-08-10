@@ -67,7 +67,7 @@ async fn setup() -> Harness {
     }
 
     let cfg = kivotos_core::Config::from_env().unwrap();
-    let state = AppState { db: db.clone(), cfg };
+    let state = AppState::new(db.clone(), cfg);
 
     Harness { db, state, _tmp: tmp }
 }
@@ -286,6 +286,88 @@ async fn admin_route_allowed_from_loopback() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn admin_route_allowed_remotely_with_token() {
+    let h = setup().await;
+    // Store an admin token in the settings table.
+    let db = h.db.clone();
+    tokio::task::spawn_blocking(move || {
+        kivotos_core::db::settings::set(
+            &db,
+            kivotos_server::routes::session::ADMIN_TOKEN_SETTING_KEY,
+            "sekret-token",
+        )
+        .unwrap()
+    })
+    .await
+    .unwrap();
+
+    let app = build_router(h.state);
+
+    // Remote + correct token -> OK
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/sources")
+        .header("X-Admin-Token", "sekret-token")
+        .body(Body::empty())
+        .unwrap();
+    let mut req = req;
+    req.extensions_mut()
+        .insert(ConnectInfo("192.168.1.34:1234".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Remote + wrong token -> Forbidden
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/sources")
+        .header("X-Admin-Token", "nope")
+        .body(Body::empty())
+        .unwrap();
+    let mut req = req;
+    req.extensions_mut()
+        .insert(ConnectInfo("192.168.1.34:1234".parse::<SocketAddr>().unwrap()));
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn settings_put_and_get_roundtrip() {
+    let h = setup().await;
+    let db = h.db.clone();
+    let app = build_router(h.state);
+
+    // Save a ScreenScraper devid via the API (loopback = admin).
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            r#"{"screenscraper_devid":"alex-dev","screenscraper_region":"eu"}"#.to_string(),
+        ))
+        .unwrap();
+    let mut req = req;
+    req.extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(v["screenscraper_devid"].as_str(), Some("alex-dev"));
+
+    // Confirm it landed in the DB.
+    let got = tokio::task::spawn_blocking(move || {
+        kivotos_core::db::settings::get(
+            &db,
+            kivotos_core::db::settings::keys::SS_DEVID,
+        )
+        .unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(got.as_deref(), Some("alex-dev"));
 }
 
 #[tokio::test]

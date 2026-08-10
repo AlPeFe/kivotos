@@ -5,12 +5,14 @@
   import Platform from "./views/Platform.svelte";
   import GameDetail from "./views/GameDetail.svelte";
   import Admin from "./views/Admin.svelte";
+  import Settings from "./views/Settings.svelte";
 
   type Route =
     | { name: "home" }
     | { name: "platform"; key: string }
     | { name: "game"; id: number; from?: string }
-    | { name: "sources" };
+    | { name: "sources" }
+    | { name: "settings" };
 
   let route: Route = parseHash();
 
@@ -28,6 +30,7 @@
       }
     }
     if (h === "/sources" || h === "/admin") return { name: "sources" };
+    if (h === "/settings") return { name: "settings" };
     return { name: "home" };
   }
 
@@ -50,6 +53,7 @@
       <nav class="ml-auto flex items-center gap-1 text-sm">
         <button class="btn-ghost px-3" on:click={() => go("/")}>Library</button>
         <button class="btn-ghost px-3" on:click={() => go("/sources")}>Sources</button>
+        <button class="btn-ghost px-3" on:click={() => go("/settings")}>Settings</button>
       </nav>
     </div>
   </header>
@@ -63,6 +67,8 @@
       <GameDetail id={route.id} from={route.from} on:navigate={(e) => go(e.detail)} />
     {:else if route.name === "sources"}
       <Admin />
+    {:else if route.name === "settings"}
+      <Settings />
     {/if}
   </main>
 </div>

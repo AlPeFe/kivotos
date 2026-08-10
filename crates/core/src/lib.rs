@@ -12,5 +12,7 @@ pub mod scanner;
 pub mod title;
 
 pub use config::Config;
-pub use domain::{Game, Platform, PlatformKey, PlatformSpec, Source, SourceKind};
+pub use domain::{
+    Game, GameMetadata, Platform, PlatformKey, PlatformSpec, Source, SourceKind,
+};
 pub use platform::PLATFORM_SPECS;
