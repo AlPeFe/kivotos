@@ -31,3 +31,4 @@ kivotos-app.exe
 kivotos-app.exe.*
 *.bak-*
 task-register.ps1
+.admin-token
