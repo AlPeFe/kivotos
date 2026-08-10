@@ -25,3 +25,9 @@ ui/.vite/
 # Env
 .env
 .env.local
+
+# Desktop shell build artifacts (local copies of target/release)
+kivotos-app.exe
+kivotos-app.exe.*
+*.bak-*
+task-register.ps1

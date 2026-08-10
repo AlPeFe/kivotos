@@ -6,6 +6,8 @@ export interface Platform {
   display_name: string;
   color: string;
   game_count: number;
+  /** True for virtual shelves (e.g. Pokémon) that aggregate across sources. */
+  is_collection?: boolean;
 }
 
 export interface PlatformSummary {

@@ -110,6 +110,50 @@ async fn list_platforms_includes_gba() {
 }
 
 #[tokio::test]
+async fn list_platforms_includes_pokemon_collection() {
+    let h = setup().await;
+    let app = build_router(h.state);
+    let resp = app.oneshot(request("GET", "/api/platforms")).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let arr = v.as_array().unwrap();
+    let pokemon = arr
+        .iter()
+        .find(|p| p["key"].as_str().unwrap_or("") == "pokemon")
+        .expect("pokemon shelf should be present");
+    assert_eq!(pokemon["is_collection"].as_bool(), Some(true));
+    assert_eq!(pokemon["display_name"].as_str(), Some("Pokémon"));
+    assert!(
+        pokemon["game_count"].as_i64().unwrap_or(0) >= 1,
+        "Pokemon Emerald fixture should be counted in the pokemon shelf"
+    );
+}
+
+#[tokio::test]
+async fn list_games_platform_pokemon_returns_pokemon_emerald() {
+    let h = setup().await;
+    let app = build_router(h.state);
+    let resp = app
+        .oneshot(request("GET", "/api/games?platform=pokemon"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let items = v["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    assert!(items
+        .iter()
+        .any(|g| g["display_title"].as_str().unwrap_or("") == "Pokemon Emerald"));
+    // The shelf must aggregate across sources/platforms, so the game keeps its
+    // real platform info (Game Boy Advance here).
+    assert!(items
+        .iter()
+        .any(|g| g["platform"]["key"].as_str().unwrap_or("") == "nintendo-game-boy-advance"));
+}
+
+#[tokio::test]
 async fn list_games_returns_pokemon_emerald() {
     let h = setup().await;
     let app = build_router(h.state);

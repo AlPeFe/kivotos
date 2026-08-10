@@ -5,17 +5,19 @@ export default {
     extend: {
       colors: {
         kv: {
-          bg: "#0f1115",
-          panel: "#171a21",
-          card: "#1f2430",
-          accent: "#7c5cff",
+          bg: "#0b0b10",
+          panel: "#14141c",
+          card: "#1a1a24",
+          accent: "#7c3aed",
           accent2: "#22d3ee",
-          text: "#e7e9ee",
-          muted: "#8a93a3",
+          text: "#e4e4e7",
+          muted: "#9a9aa5",
         },
       },
       fontFamily: {
-        sans: ["SF Pro Text", "SF Pro Display", "Avenir Next", "Helvetica Neue", "Segoe UI", "sans-serif"],
+        sans: ["Inter", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "Consolas", "monospace"],
+        pixel: ["VT323", "Courier New", "monospace"],
       },
     },
   },

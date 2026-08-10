@@ -48,10 +48,15 @@
   }
 
   function headingFromKey(v: string): string {
+    if (v === "pokemon") return "Pokémon";
     if (v === "archive-unknown") return "Sin categoria";
     return v
       .replace(/-/g, " ")
       .replace(/\b\w/g, (m) => m.toUpperCase());
+  }
+
+  function eyebrowFromKey(v: string): string {
+    return v === "pokemon" ? "Collection" : "Platform";
   }
 
   function idx(n: number): string {
@@ -66,7 +71,7 @@
 
   <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
     <div>
-      <p class="eyebrow">Platform</p>
+      <p class="eyebrow">{eyebrowFromKey(key)}</p>
       <h1 class="section-title mt-1">{headingFromKey(key)}</h1>
       <p class="section-subtitle">{games.length} games</p>
     </div>
@@ -98,7 +103,7 @@
         <button
           class="cell is-interactive span-2"
           style={`--delay:${Math.min(i, 16) * 26}ms`}
-          on:click={() => dispatch("navigate", `/games/${g.id}`)}
+          on:click={() => dispatch("navigate", `/games/${g.id}?from=${encodeURIComponent(key)}`)}
         >
           <span class="cell-idx">{idx(i)}</span>
           <div
@@ -121,7 +126,7 @@
         <button
           class="row-list is-interactive"
           style={`animation: cell-in 240ms cubic-bezier(0.2, 0.85, 0.2, 1) ${Math.min(i, 16) * 18}ms both`}
-          on:click={() => dispatch("navigate", `/games/${g.id}`)}
+          on:click={() => dispatch("navigate", `/games/${g.id}?from=${encodeURIComponent(key)}`)}
         >
           <span class="font-mono text-[11px] text-zinc-500">{idx(i)}</span>
           <span

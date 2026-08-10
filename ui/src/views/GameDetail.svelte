@@ -4,6 +4,7 @@
   import { platformDisplayName, platformGlyph } from "../platformVisuals";
 
   export let id: number;
+  export let from: string | undefined;
   const dispatch = createEventDispatcher<{ navigate: string }>();
 
   let game: Game | null = null;
@@ -47,7 +48,10 @@
 </script>
 
 <section>
-  <button class="btn-ghost mb-4 px-2 text-xs" on:click={() => dispatch("navigate", `/platforms/${game?.platform.key ?? ""}`)}>
+  <button
+    class="btn-ghost mb-4 px-2 text-xs"
+    on:click={() => dispatch("navigate", from ? `/platforms/${encodeURIComponent(from)}` : `/platforms/${game?.platform.key ?? ""}`)}
+  >
     ← Back
   </button>
 
@@ -105,7 +109,7 @@
             on:change={reclassify}
             disabled={savingPlatform}
           >
-            {#each allPlatforms as p (p.id)}
+            {#each allPlatforms.filter((p) => !p.is_collection) as p (p.id)}
               <option value={p.id}>{p.display_name}</option>
             {/each}
             <option value="">(clear override)</option>

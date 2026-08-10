@@ -16,6 +16,26 @@ pub const CONSOLE_CD: PlatformKey = PlatformKey::new("console-cd");
 /// could not be sniffed from the archive name.
 pub const ARCHIVE_UNKNOWN: PlatformKey = PlatformKey::new("archive-unknown");
 
+/// Virtual collection key for the Pokémon shelf.
+///
+/// This is NOT a real platform row in the DB — it's a computed "shelf" that
+/// groups every indexed game whose title mentions Pokémon, regardless of the
+/// source folder or console it came from.
+pub const POKEMON_COLLECTION_KEY: &str = "pokemon";
+
+/// Lowercased title patterns (SQL `LIKE` fragments) that mark a game as part
+/// of the Pokémon collection. Both the accented and unaccented spellings are
+/// covered because `LOWER()` in SQLite does not fold `É` to `e`, and dumps
+/// use either convention.
+pub const POKEMON_TITLE_PATTERNS: &[&str] = &["%pokemon%", "%pokémon%"];
+
+/// Display metadata for the virtual Pokémon shelf.
+pub const POKEMON_COLLECTION_SPEC: PlatformSpec = PlatformSpec {
+    key: POKEMON_COLLECTION_KEY,
+    display_name: "Pokémon",
+    color: "#E3350D",
+};
+
 /// Static catalog of platforms.
 ///
 /// Order matters: this is the seed order for the `platforms` table.

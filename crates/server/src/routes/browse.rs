@@ -26,6 +26,13 @@ pub struct PlatformDto {
     pub display_name: String,
     pub color: String,
     pub game_count: i64,
+    /// True for virtual shelves (e.g. Pokémon) that are not real platform rows.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_collection: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Serialize)]
@@ -64,16 +71,36 @@ pub async fn list_platforms(State(state): State<AppState>) -> Result<Json<Vec<Pl
     })
     .await??;
 
-    let out = platforms
-        .into_iter()
-        .map(|p| PlatformDto {
-            id: p.id,
-            key: p.key,
-            display_name: p.display_name,
-            color: p.color,
-            game_count: p.game_count.unwrap_or(0),
-        })
-        .collect();
+    // Virtual shelves are computed, not stored. The Pokémon shelf leads the
+    // list so it reads as the featured shelf of the library.
+    let pokemon_count = tokio::task::spawn_blocking({
+        let db = state.db.clone();
+        move || {
+            kivotos_core::db::games::count_by_title_patterns(
+                &db,
+                kivotos_core::platform::POKEMON_TITLE_PATTERNS,
+            )
+        }
+    })
+    .await??;
+
+    let spec = kivotos_core::platform::POKEMON_COLLECTION_SPEC;
+    let mut out = vec![PlatformDto {
+        id: 0,
+        key: spec.key.to_string(),
+        display_name: spec.display_name.to_string(),
+        color: spec.color.to_string(),
+        game_count: pokemon_count,
+        is_collection: true,
+    }];
+    out.extend(platforms.into_iter().map(|p| PlatformDto {
+        id: p.id,
+        key: p.key,
+        display_name: p.display_name,
+        color: p.color,
+        game_count: p.game_count.unwrap_or(0),
+        is_collection: false,
+    }));
     Ok(Json(out))
 }
 
@@ -84,9 +111,16 @@ pub async fn list_games(
     let page = q.page.unwrap_or(1).max(1);
     let page_size = q.page_size.unwrap_or(50).clamp(1, 500);
 
+    // Virtual collections (e.g. Pokémon) filter by title pattern instead of
+    // a platform row.
+    let is_pokemon_collection = matches!(
+        q.platform.as_deref(),
+        Some("pokemon" | "pokémon" | "Pokemon" | "Pokémon")
+    );
+
     // Resolve platform filter (if any) to its id.
     let platform_filter = match &q.platform {
-        Some(key) if !key.is_empty() => {
+        Some(key) if !key.is_empty() && !is_pokemon_collection => {
             let key_for_db = key.clone();
             let key_for_err = key.clone();
             let db = state.db.clone();
@@ -103,11 +137,23 @@ pub async fn list_games(
     let (games, total) = tokio::task::spawn_blocking({
         let db = state.db.clone();
         let q = q.q.clone();
-        move || match platform_filter {
-            Some(pid) => {
-                kivotos_core::db::games::list_by_platform(&db, pid, q.as_deref(), page, page_size)
+        move || {
+            if is_pokemon_collection {
+                kivotos_core::db::games::list_by_title_patterns(
+                    &db,
+                    kivotos_core::platform::POKEMON_TITLE_PATTERNS,
+                    q.as_deref(),
+                    page,
+                    page_size,
+                )
+            } else {
+                match platform_filter {
+                    Some(pid) => kivotos_core::db::games::list_by_platform(
+                        &db, pid, q.as_deref(), page, page_size,
+                    ),
+                    None => kivotos_core::db::games::list_all(&db, q.as_deref(), page, page_size),
+                }
             }
-            None => kivotos_core::db::games::list_all(&db, q.as_deref(), page, page_size),
         }
     })
     .await??;

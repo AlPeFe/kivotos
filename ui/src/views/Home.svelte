@@ -65,7 +65,7 @@
     <div class="bento mt-6">
       {#each platforms as p, i (p.key)}
         <button
-          class="cell is-interactive span-2"
+          class="cell is-interactive span-2 {p.is_collection ? 'cell-pokemon' : ''}"
           style={`--delay:${Math.min(i, 12) * 36}ms`}
           on:click={() => dispatch("navigate", `/platforms/${p.key}`)}
         >
@@ -74,7 +74,10 @@
             {platformGlyph(p.key, p.display_name)}
           </div>
           <div class="cell-title">{platformDisplayName(p.key, p.display_name)}</div>
-          <div class="cell-meta">{p.game_count} games</div>
+          <div class="cell-meta">
+            {#if p.is_collection}<span class="cell-tag">collection</span>{/if}
+            {p.game_count} games
+          </div>
         </button>
       {/each}
     </div>
@@ -82,7 +85,7 @@
     <div class="mt-6 flex flex-col gap-2">
       {#each platforms as p, i (p.key)}
         <button
-          class="row-list is-interactive"
+          class="row-list is-interactive {p.is_collection ? 'row-pokemon' : ''}"
           style={`animation: cell-in 280ms cubic-bezier(0.2, 0.85, 0.2, 1) ${Math.min(i, 12) * 24}ms both`}
           on:click={() => dispatch("navigate", `/platforms/${p.key}`)}
         >
@@ -94,7 +97,10 @@
             {platformGlyph(p.key, p.display_name)}
           </span>
           <span class="flex-1 truncate text-sm font-semibold">{platformDisplayName(p.key, p.display_name)}</span>
-          <span class="text-xs text-zinc-400">{p.game_count} games</span>
+          <span class="text-xs text-zinc-400">
+            {#if p.is_collection}<span class="cell-tag">collection</span>{/if}
+            {p.game_count} games
+          </span>
         </button>
       {/each}
     </div>

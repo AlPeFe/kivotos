@@ -1,4 +1,5 @@
 const PLATFORM_GLYPHS: Record<string, string> = {
+  "pokemon": "PK",
   "nintendo-game-boy": "GB",
   "nintendo-game-boy-color": "GBC",
   "nintendo-game-boy-advance": "GBA",
@@ -25,5 +26,10 @@ export function platformGlyph(key: string, displayName: string): string {
 
 export function platformDisplayName(key: string, displayName: string): string {
   if (key === "archive-unknown") return "Sin categoria";
+  if (key === "pokemon") return "Pokémon";
   return displayName;
+}
+
+export function isCollection(key: string): boolean {
+  return key === "pokemon";
 }

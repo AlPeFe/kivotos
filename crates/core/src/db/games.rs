@@ -161,6 +161,75 @@ pub fn list_all(
     })
 }
 
+/// Build the SQL fragment for "display title matches any of these LIKE
+/// patterns" plus a parameter vector. Patterns are matched case-insensitively
+/// via `LOWER(display_title)`. Returns `(clause, params)`; the clause includes
+/// the leading `WHERE ` when non-empty.
+fn title_pattern_clause(
+    patterns: &[&str],
+    q: Option<&str>,
+) -> (String, Vec<Box<dyn rusqlite::ToSql>>) {
+    let mut out = String::from("WHERE (");
+    let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::with_capacity(patterns.len() + 1);
+    for (i, pat) in patterns.iter().enumerate() {
+        if i > 0 {
+            out.push_str(" OR ");
+        }
+        out.push_str(&format!("LOWER(g.display_title) LIKE ?{}", i + 1));
+        params.push(Box::new(pat.to_string()) as Box<dyn rusqlite::ToSql>);
+    }
+    out.push(')');
+    if let Some(q) = q {
+        if !q.trim().is_empty() {
+            out.push_str(&format!(
+                " AND LOWER(g.display_title) LIKE ?{}",
+                params.len() + 1
+            ));
+            params.push(Box::new(format!("%{}%", q.trim().to_lowercase())));
+        }
+    }
+    (out, params)
+}
+
+/// Count games whose title matches any of the given `LIKE` patterns.
+/// Used to populate virtual collection shelves (e.g. Pokémon).
+pub fn count_by_title_patterns(db: &Database, patterns: &[&str]) -> Result<i64> {
+    if patterns.is_empty() {
+        return Ok(0);
+    }
+    let (where_clause, params) = title_pattern_clause(patterns, None);
+    db.with_conn(|conn| {
+        let sql = format!("SELECT COUNT(*) FROM games g {where_clause}");
+        let total: i64 = conn.query_row(
+            &sql,
+            rusqlite::params_from_iter(params.iter()),
+            |row| row.get(0),
+        )?;
+        Ok::<i64, rusqlite::Error>(total)
+    })
+    .map_err(Into::into)
+}
+
+/// List games whose title matches any of the given `LIKE` patterns
+/// (a virtual collection such as Pokémon), with pagination and an optional
+/// extra title search scoped to that collection.
+pub fn list_by_title_patterns(
+    db: &Database,
+    patterns: &[&str],
+    q: Option<&str>,
+    page: i64,
+    page_size: i64,
+) -> Result<(Vec<Game>, i64)> {
+    if patterns.is_empty() {
+        return Ok((Vec::new(), 0));
+    }
+    let offset = ((page.max(1) - 1) * page_size).max(0);
+    db.with_conn(|conn| {
+        let (where_clause, params) = title_pattern_clause(patterns, q);
+        run_list_query(conn, &where_clause, params, page_size, offset)
+    })
+}
+
 fn run_list_query(
     conn: &mut Connection,
     where_clause: &str,

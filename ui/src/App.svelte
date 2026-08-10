@@ -9,7 +9,7 @@
   type Route =
     | { name: "home" }
     | { name: "platform"; key: string }
-    | { name: "game"; id: number }
+    | { name: "game"; id: number; from?: string }
     | { name: "sources" };
 
   let route: Route = parseHash();
@@ -20,8 +20,12 @@
       return { name: "platform", key: decodeURIComponent(h.slice("/platforms/".length)) };
     }
     if (h.startsWith("/games/")) {
-      const id = Number(h.slice("/games/".length));
-      if (!Number.isNaN(id)) return { name: "game", id };
+      const [idPart, query] = h.slice("/games/".length).split("?");
+      const id = Number(idPart);
+      if (!Number.isNaN(id)) {
+        const from = query?.startsWith("from=") ? decodeURIComponent(query.slice(5)) : undefined;
+        return { name: "game", id, from };
+      }
     }
     if (h === "/sources" || h === "/admin") return { name: "sources" };
     return { name: "home" };
@@ -56,7 +60,7 @@
     {:else if route.name === "platform"}
       <Platform key={route.key} on:navigate={(e) => go(e.detail)} />
     {:else if route.name === "game"}
-      <GameDetail id={route.id} on:navigate={(e) => go(e.detail)} />
+      <GameDetail id={route.id} from={route.from} on:navigate={(e) => go(e.detail)} />
     {:else if route.name === "sources"}
       <Admin />
     {/if}
