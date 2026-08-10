@@ -4,6 +4,7 @@ pub mod admin;
 pub mod browse;
 pub mod download;
 pub mod error;
+pub mod mcp;
 pub mod session;
 pub mod static_files;
 
@@ -43,6 +44,8 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/sources/{id}/scan", post(admin::scan_source))
         .route("/api/games/{id}/platform", patch(admin::set_platform_override))
+        // MCP server (loopback-only, AI agent integration)
+        .merge(mcp::mcp_router(state.db.clone()))
         // Static UI fallback (catch-all, mounted last)
         .merge(static_files::router())
         .with_state(state)

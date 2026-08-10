@@ -12,6 +12,7 @@
   let label = "";
   let adding = false;
   let scanMsg: string | null = null;
+  let activeScan: number | "all" | null = null;
 
   function friendlyError(err: unknown): string {
     const msg = (err as Error).message ?? "Request failed";
@@ -19,8 +20,8 @@
     return msg;
   }
 
-  async function load() {
-    loading = true;
+  async function load(showLoading = true) {
+    if (showLoading) loading = true;
     try {
       const [s, list] = await Promise.all([api.session(), api.sources.list().catch(() => [])]);
       session = s;
@@ -28,7 +29,7 @@
     } catch (e) {
       error = friendlyError(e);
     } finally {
-      loading = false;
+      if (showLoading) loading = false;
     }
   }
 
@@ -60,18 +61,26 @@
   }
 
   async function scanOne(id: number) {
+    if (activeScan !== null) return;
+    activeScan = id;
     scanMsg = null;
+    error = null;
     try {
       const r = await api.sources.scan(id);
       scanMsg = `${r.discovered} found · ${r.upserted} upserted · ${r.removed} removed`;
-      await load();
+      await load(false);
     } catch (e) {
       error = friendlyError(e);
+    } finally {
+      activeScan = null;
     }
   }
 
   async function scanAll() {
+    if (activeScan !== null) return;
+    activeScan = "all";
     scanMsg = null;
+    error = null;
     try {
       const r = await api.sources.scanAll();
       const totals = r.scans.reduce(
@@ -84,9 +93,11 @@
         { discovered: 0, upserted: 0, removed: 0 },
       );
       scanMsg = `${totals.discovered} found · ${totals.upserted} upserted · ${totals.removed} removed`;
-      await load();
+      await load(false);
     } catch (e) {
       error = friendlyError(e);
+    } finally {
+      activeScan = null;
     }
   }
 </script>
@@ -135,18 +146,29 @@
         </form>
       </div>
 
-      <div class="cell span-6">
+      <div class="cell span-6" aria-busy={activeScan === "all"}>
         <div class="flex items-center justify-between gap-4">
           <div>
             <p class="cell-eyebrow">Indexed sources</p>
             <p class="cell-title">{sources.length} folders</p>
           </div>
-          <button class="btn shrink-0" on:click={scanAll}>Scan all</button>
+          <button class="btn shrink-0 gap-2" on:click={scanAll} disabled={activeScan !== null}>
+            {#if activeScan === "all"}
+              <span class="scan-spinner" aria-hidden="true"></span>
+              Scanning...
+            {:else}
+              Scan all
+            {/if}
+          </button>
         </div>
       </div>
 
       {#each sources as s, i (s.id)}
-        <div class="cell span-6" style={`--delay:${Math.min(i, 8) * 32}ms`}>
+        <div
+          class="cell span-6"
+          style={`--delay:${Math.min(i, 8) * 32}ms`}
+          aria-busy={activeScan === s.id}
+        >
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0 flex-1">
               <div class="cell-eyebrow">Source {String(i + 1).padStart(3, "0")}</div>
@@ -156,7 +178,18 @@
               </div>
             </div>
             <div class="flex shrink-0 gap-2">
-              <button class="btn" on:click={() => scanOne(s.id)}>Re-scan</button>
+              <button
+                class="btn gap-2"
+                on:click={() => scanOne(s.id)}
+                disabled={activeScan !== null}
+              >
+                {#if activeScan === s.id}
+                  <span class="scan-spinner" aria-hidden="true"></span>
+                  Scanning...
+                {:else}
+                  Re-scan
+                {/if}
+              </button>
               <button class="btn-danger" on:click={() => removeSource(s.id)} title="Remove source">
                 <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M3 6h18"></path>
