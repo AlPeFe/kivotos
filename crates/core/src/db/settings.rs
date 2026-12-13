@@ -18,6 +18,24 @@ pub mod keys {
     pub const SS_REGION: &str = "screenscraper.region";
     pub const SS_LANGUE: &str = "screenscraper.langue";
     pub const SGDB_API_KEY: &str = "steamgriddb.api_key";
+
+    pub const ARTWORK_PREFERENCE: &str = "metadata.artwork_preference";
+    pub const AUTO_SCRAPE_ON_SCAN: &str = "metadata.auto_scrape_on_scan";
+    pub const MD5_HASH_LIMIT_MB: &str = "metadata.md5_hash_limit_mb";
+
+    pub const MODS_AUTO_DETECT: &str = "mods.auto_detect";
+    pub const MODS_AUTO_LINK: &str = "mods.auto_link";
+    pub const MODS_FOLDER_KEYWORDS: &str = "mods.folder_keywords";
+
+    pub const SHOW_POKEMON_COLLECTION: &str = "library.show_pokemon_collection";
+    pub const DEFAULT_VIEW_MODE: &str = "library.default_view_mode";
+
+    pub const VAULT_ID: &str = "vault.id";
+    pub const VAULT_NAME: &str = "vault.name";
+    pub const VAULT_TAILSCALE_URL: &str = "vault.tailscale_url";
+    pub const VAULT_PUBLIC_URL: &str = "vault.public_url";
+    pub const AUTH_PASSWORD_HASH: &str = "auth.password_hash";
+    pub const AUTH_REQUIRE_ON_LAN: &str = "auth.require_on_lan";
 }
 
 /// All settings keys, used for bulk read.
@@ -29,7 +47,36 @@ pub const ALL_KEYS: &[&str] = &[
     keys::SS_REGION,
     keys::SS_LANGUE,
     keys::SGDB_API_KEY,
+    keys::ARTWORK_PREFERENCE,
+    keys::AUTO_SCRAPE_ON_SCAN,
+    keys::MD5_HASH_LIMIT_MB,
+    keys::MODS_AUTO_DETECT,
+    keys::MODS_AUTO_LINK,
+    keys::MODS_FOLDER_KEYWORDS,
+    keys::SHOW_POKEMON_COLLECTION,
+    keys::DEFAULT_VIEW_MODE,
+    keys::VAULT_ID,
+    keys::VAULT_NAME,
+    keys::VAULT_TAILSCALE_URL,
+    keys::VAULT_PUBLIC_URL,
+    keys::AUTH_PASSWORD_HASH,
+    keys::AUTH_REQUIRE_ON_LAN,
 ];
+
+/// Parse a boolean setting string (`"true"`/`"1"`/`"yes"` vs `"false"`/`"0"`/`"no"`).
+pub fn parse_bool(raw: Option<&str>, default: bool) -> bool {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("true" | "1" | "yes" | "on") => true,
+        Some("false" | "0" | "no" | "off") => false,
+        _ => default,
+    }
+}
+
+/// Get a boolean setting with a fallback default.
+pub fn get_bool(db: &Database, key: &str, default: bool) -> Result<bool> {
+    let val = get(db, key)?;
+    Ok(parse_bool(val.as_deref(), default))
+}
 
 /// Set a single setting (upsert).
 pub fn set(db: &Database, key: &str, value: &str) -> Result<()> {

@@ -185,6 +185,8 @@ pub async fn scan_source(
     })
     .await??;
 
+    crate::routes::metadata::spawn_auto_scrape_if_enabled(state.clone());
+
     Ok(Json(serde_json::json!({
         "source_id": id,
         "discovered": report.discovered,
@@ -223,6 +225,8 @@ pub async fn scan_all_sources(
         }));
     }
 
+    crate::routes::metadata::spawn_auto_scrape_if_enabled(state.clone());
+
     Ok(Json(serde_json::json!({ "scans": reports })))
 }
 
@@ -249,4 +253,100 @@ pub async fn set_platform_override(
         "game_id": id,
         "platform_override": body.platform_id,
     })))
+}
+
+#[derive(Deserialize)]
+pub struct SetClassificationBody {
+    /// `"game"`, `"mod"`, or `""` to clear the kind override.
+    #[serde(default)]
+    pub item_kind: Option<String>,
+    /// Link this mod to a base game id.
+    #[serde(default)]
+    pub parent_game_id: Option<i64>,
+    /// Explicitly clear/unlink `parent_game_id` (and lock it against auto-linking).
+    #[serde(default)]
+    pub clear_parent: bool,
+}
+
+pub async fn set_classification(
+    State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(body): Json<SetClassificationBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&state, &addr, &headers).await?;
+
+    let (update_kind, parsed_kind) = match body.item_kind.as_deref() {
+        None => (false, None),
+        Some("") => (true, None),
+        Some(raw) => {
+            let k = kivotos_core::domain::ItemKind::parse(raw)
+                .ok_or_else(|| AppError::bad_request(format!("unknown item_kind: {raw}")))?;
+            (true, Some(k))
+        }
+    };
+
+    let (update_parent, parent_id) = if body.clear_parent {
+        (true, None)
+    } else if let Some(pid) = body.parent_game_id {
+        if pid == id {
+            return Err(AppError::bad_request("a game cannot be a mod of itself"));
+        }
+        (true, Some(pid))
+    } else {
+        (false, None)
+    };
+
+    if !update_kind && !update_parent {
+        return Err(AppError::bad_request(
+            "provide item_kind, parent_game_id, or clear_parent",
+        ));
+    }
+
+    let updated = tokio::task::spawn_blocking({
+        let db = state.db.clone();
+        move || -> Result<kivotos_core::domain::Game, AppError> {
+            if kivotos_core::db::games::get(&db, id)?.is_none() {
+                return Err(AppError::not_found(format!("game {id} not found")));
+            }
+            if let Some(pid) = parent_id {
+                if kivotos_core::db::games::get(&db, pid)?.is_none() {
+                    return Err(AppError::not_found(format!("parent game {pid} not found")));
+                }
+            }
+            kivotos_core::db::games::set_classification(
+                &db,
+                id,
+                update_kind,
+                parsed_kind,
+                update_parent,
+                parent_id,
+            )?;
+            let g = kivotos_core::db::games::get(&db, id)?
+                .ok_or_else(|| AppError::not_found(format!("game {id} not found")))?;
+            Ok(g)
+        }
+    })
+    .await??;
+
+    Ok(Json(serde_json::json!({
+        "game_id": updated.id,
+        "item_kind": updated.effective_kind(),
+        "parent_game_id": updated.parent_game_id,
+    })))
+}
+
+pub async fn relink_mods(
+    State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(&state, &addr, &headers).await?;
+    let linked = tokio::task::spawn_blocking({
+        let db = state.db.clone();
+        move || kivotos_core::db::games::auto_link_mods(&db)
+    })
+    .await??;
+    Ok(Json(serde_json::json!({ "linked": linked })))
 }

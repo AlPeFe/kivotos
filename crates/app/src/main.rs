@@ -14,7 +14,7 @@ use kivotos_core::{Config, db::Database, logging};
 use kivotos_server::AppState;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
-use tao::window::WindowBuilder;
+use tao::window::{Icon as WindowIcon, WindowBuilder};
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
 use tray_icon::{Icon as TrayIconImage, TrayIcon, TrayIconBuilder};
 use wry::WebViewBuilder;
@@ -82,6 +82,7 @@ fn run_gui(port: u16) -> Result<()> {
     let event_loop: EventLoop<UserEvent> = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title("kivotos")
+        .with_window_icon(generate_window_icon().ok())
         .with_inner_size(tao::dpi::LogicalSize::new(1280, 800))
         .build(&event_loop)
         .context("build window")?;
@@ -165,21 +166,96 @@ fn install_tray(proxy: &EventLoopProxy<UserEvent>) -> Result<TrayRuntime> {
     })
 }
 
+fn generate_window_icon() -> Result<WindowIcon> {
+    let size = 32u32;
+    let rgba = render_brand_icon_rgba(size);
+    WindowIcon::from_rgba(rgba, size, size).context("create window icon rgba")
+}
+
 fn generate_tray_icon() -> Result<TrayIconImage> {
-    // Tiny 16x16 gradient icon generated at runtime.
-    let w = 16u32;
-    let h = 16u32;
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let r = (40 + (x * 8)) as u8;
-            let g = (100 + (y * 7)) as u8;
-            let b = 180u8;
-            let a = 255u8;
-            rgba.extend_from_slice(&[r, g, b, a]);
+    let size = 32u32;
+    let rgba = render_brand_icon_rgba(size);
+    TrayIconImage::from_rgba(rgba, size, size).context("create tray icon rgba")
+}
+
+/// Rasterizes the kivotos brand mark (coral `#f58a6c` rounded square with
+/// `#1c0f0c` single-stroke vault + K glyph) at `size x size` using 4x4 SSAA.
+fn render_brand_icon_rgba(size: u32) -> Vec<u8> {
+    const BG: [f32; 3] = [245.0, 138.0, 108.0]; // #f58a6c (coral)
+    const INK: [f32; 3] = [28.0, 15.0, 12.0]; // #1c0f0c
+    const HALF_STROKE: f32 = 1.85 * 0.5;
+
+    fn sdf_rounded_box(px: f32, py: f32, cx: f32, cy: f32, hx: f32, hy: f32, r: f32) -> f32 {
+        let dx = (px - cx).abs() - (hx - r);
+        let dy = (py - cy).abs() - (hy - r);
+        let out_d = dx.max(0.0).hypot(dy.max(0.0));
+        let in_d = dx.max(dy).min(0.0);
+        out_d + in_d - r
+    }
+
+    fn dist_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+        let vx = bx - ax;
+        let vy = by - ay;
+        let len2 = vx * vx + vy * vy;
+        let t = if len2 > 0.0 {
+            (((px - ax) * vx + (py - ay) * vy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let cx = ax + t * vx;
+        let cy = ay + t * vy;
+        (px - cx).hypot(py - cy)
+    }
+
+    let mut rgba = Vec::with_capacity((size * size * 4) as usize);
+    let scale = 24.0 / (size as f32);
+
+    for y in 0..size {
+        for x in 0..size {
+            let mut acc_r = 0.0f32;
+            let mut acc_g = 0.0f32;
+            let mut acc_b = 0.0f32;
+            let mut acc_a = 0.0f32;
+
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let px = (x as f32 + (sx as f32 + 0.5) * 0.25) * scale;
+                    let py = (y as f32 + (sy as f32 + 0.5) * 0.25) * scale;
+
+                    // Outer coral rounded square: [0..24] with rx=5.5
+                    if sdf_rounded_box(px, py, 12.0, 12.0, 12.0, 12.0, 5.5) > 0.0 {
+                        continue;
+                    }
+
+                    // Vault frame: x=4.75..19.25, y=4.75..19.25, rx=2.25
+                    let d_frame = sdf_rounded_box(px, py, 12.0, 12.0, 7.25, 7.25, 2.25).abs();
+                    // Geometric K inside vault
+                    let d_spine = dist_segment(px, py, 9.5, 8.25, 9.5, 15.75);
+                    let d_upper = dist_segment(px, py, 14.75, 8.25, 9.75, 12.0);
+                    let d_lower = dist_segment(px, py, 9.75, 12.0, 14.75, 15.75);
+                    let d_ink = d_frame.min(d_spine).min(d_upper).min(d_lower);
+
+                    let c = if d_ink <= HALF_STROKE { INK } else { BG };
+                    acc_r += c[0];
+                    acc_g += c[1];
+                    acc_b += c[2];
+                    acc_a += 1.0;
+                }
+            }
+
+            let cov = acc_a / 16.0;
+            if acc_a > 0.0 {
+                rgba.push((acc_r / acc_a).round() as u8);
+                rgba.push((acc_g / acc_a).round() as u8);
+                rgba.push((acc_b / acc_a).round() as u8);
+                rgba.push((cov * 255.0).round() as u8);
+            } else {
+                rgba.extend_from_slice(&[0, 0, 0, 0]);
+            }
         }
     }
-    TrayIconImage::from_rgba(rgba, w, h).context("create tray icon rgba")
+
+    rgba
 }
 
 fn wait_for_server(port: u16, timeout: Duration) -> bool {

@@ -32,7 +32,6 @@ use kivotos_core::db::Database;
 use kivotos_core::domain::SourceKind;
 
 use crate::routes::admin;
-use crate::routes::is_loopback;
 
 /// JSON-RPC `-32603`-style helper: internal error with a displayable message.
 fn internal(e: impl std::fmt::Display) -> ErrorData {
@@ -196,8 +195,9 @@ impl KivotosMcp {
     }
 
     /// List games with optional filters: `platform_key` (e.g.
-    /// `sony-playstation-2`), `q` (case-insensitive title search), `page`
-    /// (1-indexed) and `page_size` (default 50).
+    /// `sony-playstation-2`), `kind` (`game` default, `mod`, or `all`),
+    /// `q` (case-insensitive title search), `page` (1-indexed) and `page_size`
+    /// (default 50).
     #[tool]
     async fn list_games(&self, Parameters(req): Parameters<ListGamesRequest>) -> Result<String, ErrorData> {
         let db = self.db.clone();
@@ -205,35 +205,160 @@ impl KivotosMcp {
         let page_size = req.page_size.unwrap_or(50).clamp(1, 500);
         let q = req.q.clone();
         let platform_key = req.platform_key.clone();
+        let kind = match req.kind.as_deref().filter(|s| !s.is_empty()) {
+            Some(raw) => kivotos_core::db::games::KindFilter::parse(raw)
+                .ok_or_else(|| ErrorData::invalid_params(format!("unknown kind: {raw}"), None))?,
+            None => kivotos_core::db::games::KindFilter::GamesOnly,
+        };
 
-        let result = if let Some(key) = platform_key.as_deref().filter(|k| !k.is_empty()) {
+        let platform_id = if let Some(key) = platform_key.as_deref().filter(|k| !k.is_empty()) {
             let key_str = key.to_string();
             let key_msg = key_str.clone();
             let db = self.db.clone();
-            let platform_id = spawn_db(move || kivotos_core::db::platforms::id_by_key(&db, &key_str))
+            let id = spawn_db(move || kivotos_core::db::platforms::id_by_key(&db, &key_str))
                 .await?
                 .ok_or_else(|| {
                     ErrorData::invalid_params(format!("unknown platform key: {key_msg}"), None)
                 })?;
-            let db = self.db.clone();
-            let q = q.clone();
-            spawn_db(move || {
-                kivotos_core::db::games::list_by_platform(&db, platform_id, q.as_deref(), page, page_size)
-            })
-            .await?
+            Some(id)
         } else {
-            spawn_db(move || {
-                kivotos_core::db::games::list_all(&db, q.as_deref(), page, page_size)
-            })
-            .await?
+            None
         };
 
-        let (items, total) = result;
+        let (items, total) = spawn_db(move || {
+            kivotos_core::db::games::list_filtered(
+                &db,
+                platform_id,
+                kind,
+                None,
+                q.as_deref(),
+                page,
+                page_size,
+            )
+        })
+        .await?;
+
         ok_json(&serde_json::json!({
             "items": items,
             "total": total,
             "page": page,
             "page_size": page_size,
+        }))
+    }
+
+    /// List indexed mods (ROM hacks, patches, translations) with optional
+    /// filters: `platform_key`, `parent_game_id`, `q`, `page`, `page_size`.
+    #[tool]
+    async fn list_mods(&self, Parameters(req): Parameters<ListModsRequest>) -> Result<String, ErrorData> {
+        let db = self.db.clone();
+        let page = req.page.unwrap_or(1).max(1);
+        let page_size = req.page_size.unwrap_or(50).clamp(1, 500);
+        let q = req.q.clone();
+        let parent_game_id = req.parent_game_id;
+
+        let platform_id = if let Some(key) = req.platform_key.as_deref().filter(|k| !k.is_empty()) {
+            let key_str = key.to_string();
+            let key_msg = key_str.clone();
+            let db = self.db.clone();
+            let id = spawn_db(move || kivotos_core::db::platforms::id_by_key(&db, &key_str))
+                .await?
+                .ok_or_else(|| {
+                    ErrorData::invalid_params(format!("unknown platform key: {key_msg}"), None)
+                })?;
+            Some(id)
+        } else {
+            None
+        };
+
+        let (items, total) = spawn_db(move || {
+            kivotos_core::db::games::list_filtered(
+                &db,
+                platform_id,
+                kivotos_core::db::games::KindFilter::ModsOnly,
+                parent_game_id,
+                q.as_deref(),
+                page,
+                page_size,
+            )
+        })
+        .await?;
+
+        ok_json(&serde_json::json!({
+            "items": items,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }))
+    }
+
+    /// List all available mods linked to a specific video game by id.
+    #[tool]
+    async fn get_game_mods(&self, Parameters(req): Parameters<IdRequest>) -> Result<String, ErrorData> {
+        let db = self.db.clone();
+        let exists = spawn_db(move || Ok(kivotos_core::db::games::get(&db, req.id)?.is_some())).await?;
+        if !exists {
+            return Err(ErrorData::resource_not_found(
+                format!("game {} not found", req.id),
+                None,
+            ));
+        }
+        let db = self.db.clone();
+        let mods = spawn_db(move || kivotos_core::db::games::list_mods_for_game(&db, req.id)).await?;
+        ok_json(&mods)
+    }
+
+    /// Reclassify an item as `game` or `mod` and/or link or unlink its base game.
+    #[tool]
+    async fn set_game_classification(
+        &self,
+        Parameters(req): Parameters<SetClassificationRequest>,
+    ) -> Result<String, ErrorData> {
+        let (update_kind, parsed_kind) = match req.item_kind.as_deref() {
+            None => (false, None),
+            Some("") => (true, None),
+            Some(raw) => {
+                let k = kivotos_core::domain::ItemKind::parse(raw)
+                    .ok_or_else(|| ErrorData::invalid_params(format!("unknown item_kind: {raw}"), None))?;
+                (true, Some(k))
+            }
+        };
+        let (update_parent, parent_id) = if req.clear_parent.unwrap_or(false) {
+            (true, None)
+        } else if let Some(pid) = req.parent_game_id {
+            if pid == req.game_id {
+                return Err(ErrorData::invalid_params("a game cannot be a mod of itself", None));
+            }
+            (true, Some(pid))
+        } else {
+            (false, None)
+        };
+        if !update_kind && !update_parent {
+            return Err(ErrorData::invalid_params(
+                "provide item_kind, parent_game_id, or clear_parent",
+                None,
+            ));
+        }
+
+        let db = self.db.clone();
+        let game_id = req.game_id;
+        let updated = spawn_db(move || {
+            kivotos_core::db::games::set_classification(
+                &db,
+                game_id,
+                update_kind,
+                parsed_kind,
+                update_parent,
+                parent_id,
+            )?;
+            kivotos_core::db::games::get(&db, game_id)?
+                .ok_or_else(|| anyhow::anyhow!("game {game_id} not found"))
+        })
+        .await?;
+
+        ok_json(&serde_json::json!({
+            "game_id": updated.id,
+            "item_kind": updated.effective_kind(),
+            "parent_game_id": updated.parent_game_id,
         }))
     }
 
@@ -275,31 +400,43 @@ impl KivotosMcp {
         }))
     }
 
-    /// Library health summary: vault count, indexed games, platforms, and
-    /// the most recent scan timestamp across all vaults.
+    /// Library health summary: vault count, indexed games, mods, scraped count,
+    /// platforms, and the most recent scan timestamp across all vaults.
     #[tool]
     async fn library_stats(&self) -> Result<String, ErrorData> {
         let db = self.db.clone();
         let stats = spawn_db(move || {
-            let res: anyhow::Result<(i64, i64, i64, Option<String>)> = db.with_conn(|conn| {
+            let res: anyhow::Result<(i64, i64, i64, i64, i64, Option<String>)> = db.with_conn(|conn| {
                 let sources: i64 = conn
                     .query_row("SELECT COUNT(*) FROM sources", [], |r| r.get(0))?;
-                let games: i64 = conn
-                    .query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))?;
+                let games: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM games WHERE COALESCE(item_kind_override, item_kind) = 'game'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let mods: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM games WHERE COALESCE(item_kind_override, item_kind) = 'mod'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let scraped: i64 = conn
+                    .query_row("SELECT COUNT(*) FROM game_metadata", [], |r| r.get(0))?;
                 let platforms: i64 = conn
                     .query_row("SELECT COUNT(*) FROM platforms", [], |r| r.get(0))?;
                 let last_scan: Option<String> = conn
                     .query_row("SELECT MAX(last_scan_at) FROM sources", [], |r| r.get(0))?;
-                Ok((sources, games, platforms, last_scan))
+                Ok((sources, games, mods, scraped, platforms, last_scan))
             });
             res
         })
         .await?;
-        let (sources, games, platforms, last_scan) = stats;
+        let (sources, games, mods, scraped, platforms, last_scan) = stats;
         let last_scan_ts = last_scan.as_deref().and_then(kivotos_core::db::parse_ts);
         ok_json(&serde_json::json!({
             "sources": sources,
             "games": games,
+            "mods": mods,
+            "scraped": scraped,
             "platforms": platforms,
             "last_scan_at": last_scan_ts.map(|t| t.to_string()),
         }))
@@ -403,6 +540,9 @@ pub struct ListGamesRequest {
     /// Optional platform key to filter by (e.g. `nintendo-game-boy-advance`).
     #[serde(default)]
     pub platform_key: Option<String>,
+    /// Optional kind filter: `game` (default), `mod`, or `all`.
+    #[serde(default)]
+    pub kind: Option<String>,
     /// Optional case-insensitive title search.
     #[serde(default)]
     pub q: Option<String>,
@@ -412,6 +552,42 @@ pub struct ListGamesRequest {
     /// Page size (default 50, max 500).
     #[serde(default)]
     pub page_size: Option<i64>,
+}
+
+/// Arguments for `list_mods`.
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct ListModsRequest {
+    /// Optional platform key to filter by.
+    #[serde(default)]
+    pub platform_key: Option<String>,
+    /// Optional base game id to filter linked mods.
+    #[serde(default)]
+    pub parent_game_id: Option<i64>,
+    /// Optional case-insensitive title search.
+    #[serde(default)]
+    pub q: Option<String>,
+    /// 1-indexed page number (default 1).
+    #[serde(default)]
+    pub page: Option<i64>,
+    /// Page size (default 50, max 500).
+    #[serde(default)]
+    pub page_size: Option<i64>,
+}
+
+/// Arguments for `set_game_classification`.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SetClassificationRequest {
+    /// Item id to update.
+    pub game_id: i64,
+    /// `"game"`, `"mod"`, or `""` to clear override.
+    #[serde(default)]
+    pub item_kind: Option<String>,
+    /// Base game id to link this mod to.
+    #[serde(default)]
+    pub parent_game_id: Option<i64>,
+    /// Set true to unlink the mod from its base game and lock it.
+    #[serde(default)]
+    pub clear_parent: Option<bool>,
 }
 
 /// Arguments for `set_game_platform`.

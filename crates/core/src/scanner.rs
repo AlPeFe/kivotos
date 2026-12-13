@@ -7,11 +7,12 @@ use jwalk::WalkDirGeneric;
 use time::OffsetDateTime;
 
 use crate::db;
-use crate::domain::{PlatformKey, Source};
+use crate::domain::{ItemKind, PlatformKey, Source};
+use crate::mods;
 use crate::platform;
 use crate::title;
 
-/// A single discovered ROM (pre-id-assignment).
+/// A single discovered ROM or mod (pre-id-assignment).
 #[derive(Debug, Clone)]
 pub struct DiscoveredGame {
     pub relative_path: String,
@@ -20,6 +21,53 @@ pub struct DiscoveredGame {
     pub extension: String,
     pub size_bytes: i64,
     pub platform_key: PlatformKey,
+    pub item_kind: ItemKind,
+    pub mod_type: Option<String>,
+}
+
+/// Configurable options controlling mod detection and linking during a scan.
+#[derive(Debug, Clone)]
+pub struct ScanOptions {
+    pub mods_auto_detect: bool,
+    pub mods_auto_link: bool,
+    pub extra_mod_folders: Vec<String>,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            mods_auto_detect: true,
+            mods_auto_link: true,
+            extra_mod_folders: Vec::new(),
+        }
+    }
+}
+
+impl ScanOptions {
+    /// Load scan options from the database `settings` table.
+    pub fn from_db(database: &db::Database) -> Self {
+        let mods_auto_detect =
+            db::settings::get_bool(database, db::settings::keys::MODS_AUTO_DETECT, true)
+                .unwrap_or(true);
+        let mods_auto_link =
+            db::settings::get_bool(database, db::settings::keys::MODS_AUTO_LINK, true)
+                .unwrap_or(true);
+        let extra_mod_folders = db::settings::get(database, db::settings::keys::MODS_FOLDER_KEYWORDS)
+            .ok()
+            .flatten()
+            .map(|raw| {
+                raw.split([',', ';', '\n'])
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self {
+            mods_auto_detect,
+            mods_auto_link,
+            extra_mod_folders,
+        }
+    }
 }
 
 /// Walk `source.path` recursively and return all ROMs found.
@@ -27,6 +75,11 @@ pub struct DiscoveredGame {
 /// Files whose extension is not recognized are skipped. Read errors for
 /// individual files are logged as warnings and do not abort the scan.
 pub fn scan_source(source: &Source) -> Vec<DiscoveredGame> {
+    scan_source_with_options(source, &ScanOptions::default())
+}
+
+/// Walk `source.path` recursively using custom [`ScanOptions`].
+pub fn scan_source_with_options(source: &Source, opts: &ScanOptions) -> Vec<DiscoveredGame> {
     let root: &Path = source.path.as_ref();
     let walker = WalkDirGeneric::<((), bool)>::new(root)
         .skip_hidden(false)
@@ -44,7 +97,7 @@ pub fn scan_source(source: &Source) -> Vec<DiscoveredGame> {
             continue;
         }
         let path = entry.path();
-        match inspect_file(root, &path) {
+        match inspect_file(root, &path, opts) {
             Ok(Some(g)) => out.push(g),
             Ok(None) => {}
             Err(err) => {
@@ -61,7 +114,11 @@ pub fn scan_source(source: &Source) -> Vec<DiscoveredGame> {
 
 /// Inspect a single file. Returns `Ok(None)` for skipped files (non-ROM),
 /// `Ok(Some)` for an indexed ROM, and `Err` on metadata errors.
-fn inspect_file(root: &Path, path: &Path) -> std::io::Result<Option<DiscoveredGame>> {
+fn inspect_file(
+    root: &Path,
+    path: &Path,
+    opts: &ScanOptions,
+) -> std::io::Result<Option<DiscoveredGame>> {
     let file_name = match path.file_name() {
         Some(n) => n.to_string_lossy().to_string(),
         None => return Ok(None),
@@ -86,6 +143,14 @@ fn inspect_file(root: &Path, path: &Path) -> std::io::Result<Option<DiscoveredGa
 
     let display_title = title::clean(&file_name);
     let platform_key = platform::resolve(path, &ext);
+    let classification = if opts.mods_auto_detect {
+        mods::classify_with_keywords(path, &file_name, &ext, &opts.extra_mod_folders)
+    } else {
+        mods::Classification {
+            kind: ItemKind::Game,
+            mod_type: None,
+        }
+    };
 
     Ok(Some(DiscoveredGame {
         relative_path,
@@ -94,6 +159,8 @@ fn inspect_file(root: &Path, path: &Path) -> std::io::Result<Option<DiscoveredGa
         extension: ext,
         size_bytes,
         platform_key,
+        item_kind: classification.kind,
+        mod_type: classification.mod_type.map(String::from),
     }))
 }
 
@@ -112,7 +179,8 @@ pub struct ScanReport {
 /// Preserves `games.last_downloaded_at` and `games.platform_override`
 /// (handled inside [`db::games::upsert_many`]).
 pub fn run_scan(database: &db::Database, source: &Source) -> anyhow::Result<ScanReport> {
-    let discovered = scan_source(source);
+    let opts = ScanOptions::from_db(database);
+    let discovered = scan_source_with_options(source, &opts);
     let n = discovered.len();
 
     // Resolve platform keys to DB ids once each.
@@ -138,6 +206,8 @@ pub fn run_scan(database: &db::Database, source: &Source) -> anyhow::Result<Scan
             extension: &g.extension,
             size_bytes: g.size_bytes,
             platform_id,
+            item_kind: g.item_kind,
+            mod_type: g.mod_type.as_deref(),
         });
         keep.push(g.relative_path.clone());
     }
@@ -148,6 +218,11 @@ pub fn run_scan(database: &db::Database, source: &Source) -> anyhow::Result<Scan
 
     let keep_refs: Vec<&str> = keep.iter().map(|s| s.as_str()).collect();
     let removed = db::games::delete_missing(database, source.id, &keep_refs)?;
+    let linked_mods = if opts.mods_auto_link {
+        db::games::auto_link_mods(database)?
+    } else {
+        0
+    };
     db::sources::touch_scan(database, source.id)?;
 
     tracing::info!(
@@ -155,6 +230,7 @@ pub fn run_scan(database: &db::Database, source: &Source) -> anyhow::Result<Scan
         path = %source.path.display(),
         discovered = n,
         removed,
+        linked_mods,
         "scan complete"
     );
 
@@ -306,7 +382,10 @@ mod tests {
                 .prepare(
                     "SELECT id, source_id, relative_path, file_name, display_title,
                             extension, size_bytes, platform_id, platform_override,
-                            last_downloaded_at, discovered_at FROM games",
+                            last_downloaded_at, discovered_at,
+                            item_kind, item_kind_override, mod_type,
+                            parent_game_id, parent_game_locked
+                     FROM games",
                 )
                 .unwrap();
             let total: i64 = conn
@@ -314,6 +393,8 @@ mod tests {
                 .unwrap();
             let rows = stmt
                 .query_map([], |row| {
+                    let kind_str: String = row.get(11)?;
+                    let kind_override_str: Option<String> = row.get(12)?;
                     Ok(Game {
                         id: row.get(0)?,
                         source_id: row.get(1)?,
@@ -329,6 +410,13 @@ mod tests {
                             .and_then(|s| parse_ts(&s)),
                         discovered_at: parse_ts(&row.get::<_, String>(10)?)
                             .unwrap_or_else(OffsetDateTime::now_utc),
+                        item_kind: ItemKind::parse(&kind_str).unwrap_or(ItemKind::Game),
+                        item_kind_override: kind_override_str
+                            .as_deref()
+                            .and_then(ItemKind::parse),
+                        mod_type: row.get(13)?,
+                        parent_game_id: row.get(14)?,
+                        parent_game_locked: row.get::<_, i64>(15)? != 0,
                     })
                 })
                 .unwrap()

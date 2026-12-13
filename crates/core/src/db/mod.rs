@@ -9,6 +9,7 @@ pub mod metadata;
 pub mod platforms;
 pub mod settings;
 pub mod sources;
+pub mod tokens;
 
 mod embedded {
     use refinery::embed_migrations;

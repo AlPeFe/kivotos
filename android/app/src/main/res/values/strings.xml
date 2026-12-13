@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">kivotos</string>
+    <color name="kivotos_coral">#F58A6C</color>
+    <color name="kivotos_bg_light">#D9DAD3</color>
+    <color name="kivotos_bg_dark">#161715</color>
+</resources>

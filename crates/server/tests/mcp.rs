@@ -194,8 +194,11 @@ async fn mcp_exposes_kivotos_tools() {
         "scan_all_vaults",
         "list_platforms",
         "list_games",
+        "list_mods",
         "get_game",
+        "get_game_mods",
         "set_game_platform",
+        "set_game_classification",
         "library_stats",
     ] {
         assert!(tools.iter().any(|t| t == expected), "missing tool {expected}: {tools:?}");

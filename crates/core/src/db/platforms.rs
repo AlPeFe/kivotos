@@ -6,7 +6,7 @@ use rusqlite::OptionalExtension;
 use crate::db::Database;
 use crate::domain::Platform;
 
-/// List all platforms, sorted by display name. Does not include game counts.
+/// List all platforms, sorted by display name. Does not include counts.
 pub fn list(db: &Database) -> Result<Vec<Platform>> {
     let rows = db.with_conn(|conn| {
         let mut stmt = conn.prepare(
@@ -19,6 +19,7 @@ pub fn list(db: &Database) -> Result<Vec<Platform>> {
                 display_name: row.get(2)?,
                 color: row.get(3)?,
                 game_count: None,
+                mod_count: None,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -26,12 +27,14 @@ pub fn list(db: &Database) -> Result<Vec<Platform>> {
     Ok(rows)
 }
 
-/// List platforms that have at least one indexed game, along with the count,
-/// sorted by display name.
+/// List platforms that have at least one indexed game or mod, along with
+/// separate `game_count` and `mod_count`, sorted by display name.
 pub fn list_with_counts(db: &Database) -> Result<Vec<Platform>> {
     let rows = db.with_conn(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT p.id, p.key, p.display_name, p.color, COUNT(g.id) AS n
+            "SELECT p.id, p.key, p.display_name, p.color,
+                    SUM(CASE WHEN COALESCE(g.item_kind_override, g.item_kind) = 'game' THEN 1 ELSE 0 END) AS n_games,
+                    SUM(CASE WHEN COALESCE(g.item_kind_override, g.item_kind) = 'mod' THEN 1 ELSE 0 END) AS n_mods
              FROM platforms p
              JOIN games g ON COALESCE(g.platform_override, g.platform_id) = p.id
              GROUP BY p.id
@@ -44,6 +47,7 @@ pub fn list_with_counts(db: &Database) -> Result<Vec<Platform>> {
                 display_name: row.get(2)?,
                 color: row.get(3)?,
                 game_count: Some(row.get(4)?),
+                mod_count: Some(row.get(5)?),
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -77,6 +81,7 @@ pub fn get(db: &Database, id: i64) -> Result<Option<Platform>> {
                     display_name: row.get(2)?,
                     color: row.get(3)?,
                     game_count: None,
+                    mod_count: None,
                 })
             },
         )

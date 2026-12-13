@@ -36,6 +36,16 @@ pub const POKEMON_COLLECTION_SPEC: PlatformSpec = PlatformSpec {
     color: "#E3350D",
 };
 
+/// Virtual collection key for the Mods catalog.
+pub const MODS_COLLECTION_KEY: &str = "mods";
+
+/// Display metadata for the virtual Mods collection.
+pub const MODS_COLLECTION_SPEC: PlatformSpec = PlatformSpec {
+    key: MODS_COLLECTION_KEY,
+    display_name: "Mods",
+    color: "#c6b5ff",
+};
+
 /// Static catalog of platforms.
 ///
 /// Order matters: this is the seed order for the `platforms` table.
@@ -174,7 +184,7 @@ pub fn key_for_extension(ext: &str) -> Option<PlatformKey> {
     })
 }
 
-/// Folder-name hints used to disambiguate `.iso`/`.chd`/`.bin`/etc.
+/// Folder-name hints used to disambiguate `.iso`/`.chd`/`.bin`/patches/etc.
 ///
 /// Matched case-insensitively against any path segment.
 static FOLDER_HINTS: &[(&str, PlatformKey)] = &[
@@ -189,6 +199,16 @@ static FOLDER_HINTS: &[(&str, PlatformKey)] = &[
     ("wii", PlatformKey::new("nintendo-wii")),
     ("dreamcast", PlatformKey::new("sega-dreamcast")),
     ("dc", PlatformKey::new("sega-dreamcast")),
+    ("gba", PlatformKey::new("nintendo-game-boy-advance")),
+    ("gbc", PlatformKey::new("nintendo-game-boy-color")),
+    ("gb", PlatformKey::new("nintendo-game-boy")),
+    ("nes", PlatformKey::new("nintendo-nes")),
+    ("snes", PlatformKey::new("nintendo-snes")),
+    ("n64", PlatformKey::new("nintendo-64")),
+    ("nds", PlatformKey::new("nintendo-ds")),
+    ("3ds", PlatformKey::new("nintendo-3ds")),
+    ("genesis", PlatformKey::new("sega-genesis")),
+    ("megadrive", PlatformKey::new("sega-genesis")),
 ];
 
 /// Look up a platform key by sniffing a file path's parent folders.
@@ -269,6 +289,14 @@ pub fn is_rom_extension(ext: &str) -> bool {
             | ".zip"
             | ".7z"
             | ".rar"
+            | ".ips"
+            | ".bps"
+            | ".ups"
+            | ".xdelta"
+            | ".xdelta3"
+            | ".vcdiff"
+            | ".ppf"
+            | ".rup"
     )
 }
 
@@ -287,14 +315,20 @@ pub fn resolve(path: &Path, ext: &str) -> PlatformKey {
         return key;
     }
 
-    let is_archive = matches!(lower.as_str(), ".zip" | ".7z" | ".rar");
-    if is_archive {
+    let is_archive_or_patch = matches!(lower.as_str(), ".zip" | ".7z" | ".rar")
+        || crate::mods::is_patch_extension(&lower);
+    if is_archive_or_patch {
         if let Some(key) = path
             .file_name()
             .map(|s| s.to_string_lossy())
             .and_then(|n| key_from_archive_name(&n))
         {
             return key;
+        }
+        if crate::mods::is_patch_extension(&lower) {
+            if let Some(key) = key_from_folder(path) {
+                return key;
+            }
         }
         return ARCHIVE_UNKNOWN;
     }

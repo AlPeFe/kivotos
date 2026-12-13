@@ -383,3 +383,386 @@ async fn spa_root_serves_html() {
         "expected HTML body"
     );
 }
+
+#[tokio::test]
+async fn mods_are_separated_and_visible_from_base_game() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("roms");
+    write_file(&root.join("GBA/Pokemon Emerald.gba"), b"BASE_ROM").await;
+    write_file(&root.join("GBA/Mods/Pokemon Emerald Kaizo.gba"), b"KAIZO_HACK").await;
+    write_file(&root.join("GBA/Pokemon Emerald Hard.bps"), b"BPS_PATCH").await;
+    write_file(&root.join("GBA/Standalone [Mod].gba"), b"UNLINKED_MOD").await;
+
+    let db = Arc::new(kivotos_core::db::Database::open_in_memory().unwrap());
+    let source_id = tokio::task::spawn_blocking({
+        let db = db.clone();
+        let path = root.clone();
+        move || {
+            kivotos_core::db::sources::add(&db, kivotos_core::domain::SourceKind::Local, &path, &None)
+        }
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let source = tokio::task::spawn_blocking({
+        let db = db.clone();
+        move || kivotos_core::db::sources::get(&db, source_id)
+    })
+    .await
+    .unwrap()
+    .unwrap()
+    .unwrap();
+    tokio::task::spawn_blocking({
+        let db = db.clone();
+        move || kivotos_core::scanner::run_scan(&db, &source)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+
+    let cfg = kivotos_core::Config::from_env().unwrap();
+    let state = AppState::new(db.clone(), cfg);
+    let app = build_router(state);
+
+    // 1. GET /api/games returns ONLY video games (not mods), with mod_count = 2.
+    let resp = app.clone().oneshot(request("GET", "/api/games")).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let items = v["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "only base game should appear in /api/games: {v}");
+    let emerald_id = items[0]["id"].as_i64().unwrap();
+    assert_eq!(items[0]["display_title"], "Pokemon Emerald");
+    assert_eq!(items[0]["item_kind"], "game");
+    assert_eq!(items[0]["mod_count"], 2);
+
+    // 2. GET /api/mods returns all 3 mods; 2 linked to Pokemon Emerald, 1 unlinked.
+    let resp = app.clone().oneshot(request("GET", "/api/mods")).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let mod_items = v["items"].as_array().unwrap();
+    assert_eq!(mod_items.len(), 3, "all 3 mods should appear in /api/mods: {v}");
+    let linked_count = mod_items
+        .iter()
+        .filter(|m| m["parent_game_id"].as_i64() == Some(emerald_id))
+        .count();
+    assert_eq!(linked_count, 2);
+
+    // 3. GET /api/games/{id} exposes its available mods directly.
+    let resp = app
+        .clone()
+        .oneshot(request("GET", &format!("/api/games/{emerald_id}")))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let detail: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let detail_mods = detail["mods"].as_array().expect("detail should include mods");
+    assert_eq!(detail_mods.len(), 2);
+
+    // 4. GET /api/games/{id}/mods returns the same 2 available mods.
+    let resp = app
+        .clone()
+        .oneshot(request("GET", &format!("/api/games/{emerald_id}/mods")))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let game_mods: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(game_mods.as_array().unwrap().len(), 2);
+
+    // 5. Manually link the standalone mod to Pokemon Emerald via PATCH /classification.
+    let standalone_id = mod_items
+        .iter()
+        .find(|m| m["display_title"] == "Standalone")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let mut patch_req = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/games/{standalone_id}/classification"))
+        .header("Content-Type", "application/json")
+        .body(Body::from(format!(r#"{{"parent_game_id":{emerald_id}}}"#)))
+        .unwrap();
+    patch_req
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(patch_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // Now Pokemon Emerald has 3 available mods.
+    let resp = app
+        .clone()
+        .oneshot(request("GET", &format!("/api/games/{emerald_id}/mods")))
+        .await
+        .unwrap();
+    let game_mods: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(game_mods.as_array().unwrap().len(), 3);
+
+    // 6. Metadata covers appear in /api/games list AND /api/metadata/stats reflects counts.
+    tokio::task::spawn_blocking({
+        let db = db.clone();
+        move || {
+            kivotos_core::db::metadata::upsert(
+                &db,
+                &kivotos_core::domain::GameMetadata {
+                    game_id: emerald_id,
+                    screenscraper_id: Some(25),
+                    sgdb_id: Some(5066),
+                    title: Some("Pokémon Emerald".into()),
+                    synopsis: Some("Hoenn adventure".into()),
+                    developer: Some("Game Freak".into()),
+                    publisher: Some("Nintendo".into()),
+                    genres: Some("RPG".into()),
+                    release_date: Some("2005-10-21".into()),
+                    rating: Some(18.0),
+                    players: Some("1-4".into()),
+                    cover_url: Some(format!("/media/{emerald_id}/cover.png")),
+                    background_url: None,
+                    logo_url: None,
+                    scraped_at: time::OffsetDateTime::now_utc(),
+                },
+            )
+            .unwrap();
+        }
+    })
+    .await
+    .unwrap();
+
+    let resp = app.clone().oneshot(request("GET", "/api/games")).await.unwrap();
+    let v: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(
+        v["items"][0]["metadata"]["cover_url"].as_str(),
+        Some(format!("/media/{emerald_id}/cover.png").as_str())
+    );
+
+    let resp = app
+        .oneshot(request("GET", "/api/metadata/stats"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let stats: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(stats["total_games"], 1);
+    assert_eq!(stats["total_mods"], 3);
+    assert_eq!(stats["scraped"], 1);
+    assert_eq!(stats["with_cover"], 1);
+}
+
+#[tokio::test]
+async fn extended_settings_system_info_relink_and_cache_clear() {
+    let h = setup().await;
+    let app = build_router(h.state);
+
+    // 1. Update extended settings (booleans, numbers, strings) via PUT /api/settings.
+    let mut put_req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            r#"{
+                "artwork_preference": "steamgriddb",
+                "auto_scrape_on_scan": true,
+                "md5_hash_limit_mb": 256,
+                "mods_auto_detect": true,
+                "mods_auto_link": false,
+                "mods_folder_keywords": "fan-games, parches",
+                "show_pokemon_collection": false,
+                "default_view_mode": "list"
+            }"#,
+        ))
+        .unwrap();
+    put_req
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(put_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(v["artwork_preference"], "steamgriddb");
+    assert_eq!(v["auto_scrape_on_scan"], true);
+    assert_eq!(v["md5_hash_limit_mb"], 256);
+    assert_eq!(v["mods_auto_link"], false);
+    assert_eq!(v["mods_folder_keywords"], "fan-games, parches");
+    assert_eq!(v["show_pokemon_collection"], false);
+    assert_eq!(v["default_view_mode"], "list");
+
+    // 2. With show_pokemon_collection=false, /api/platforms omits the Pokémon shelf.
+    let resp = app.clone().oneshot(request("GET", "/api/platforms")).await.unwrap();
+    let plats: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(
+        !plats.as_array().unwrap().iter().any(|p| p["key"] == "pokemon"),
+        "pokemon shelf should be hidden when disabled in settings"
+    );
+
+    // 3. GET /api/system/info returns server diagnostics for admin.
+    let resp = app
+        .clone()
+        .oneshot(request_from(
+            "GET",
+            "/api/system/info",
+            "127.0.0.1:1".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let info: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert!(info["port"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(info["games_count"], 1);
+    assert!(info["mcp_endpoint"].as_str().unwrap().ends_with("/mcp"));
+
+    // 4. POST /api/mods/relink succeeds.
+    let resp = app
+        .clone()
+        .oneshot(request_from(
+            "POST",
+            "/api/mods/relink",
+            "127.0.0.1:1".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // 5. DELETE /api/metadata/cache succeeds.
+    let resp = app
+        .oneshot(request_from(
+            "DELETE",
+            "/api/metadata/cache",
+            "127.0.0.1:1".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn discovery_qr_and_password_bearer_auth_flow() {
+    let h = setup().await;
+    let app = build_router(h.state);
+
+    // 1. Public discovery info works without auth.
+    let resp = app
+        .clone()
+        .oneshot(request("GET", "/api/discovery/info"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let info: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(info["service"], "kivotos");
+    assert_eq!(info["auth_required"], false);
+    assert!(!info["vault_id"].as_str().unwrap_or("").is_empty());
+
+    // 2. Enable vault password + Tailscale/Public URLs + require_auth_on_lan=true.
+    let mut put_req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            r#"{
+                "vault_name": "Kivotos Casa",
+                "tailscale_url": "http://100.64.0.10:7300",
+                "public_url": "https://roms.alpefe.me",
+                "access_password": "mi-clave-super-secreta",
+                "require_auth_on_lan": true
+            }"#,
+        ))
+        .unwrap();
+    put_req
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(put_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let saved: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(saved["access_password_set"], true);
+    assert_eq!(saved["require_auth_on_lan"], true);
+
+    // 3. Remote client without token gets 401 Unauthorized on /api/games.
+    let resp = app
+        .clone()
+        .oneshot(request_from(
+            "GET",
+            "/api/games",
+            "192.168.1.50:9999".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // 3b. Proxied request arriving via local reverse proxy (127.0.0.1 + X-Forwarded-For)
+    //     must NOT bypass auth.
+    let mut proxied = Request::builder()
+        .method("GET")
+        .uri("/api/games")
+        .header("X-Forwarded-For", "203.0.113.42")
+        .body(Body::empty())
+        .unwrap();
+    proxied
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:9999".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(proxied).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // 4. Login with wrong password fails with 403.
+    let bad_login = Request::builder()
+        .method("POST")
+        .uri("/api/auth/login")
+        .header("Content-Type", "application/json")
+        .body(Body::from(r#"{"password":"wrong","device_name":"Pixel"}"#))
+        .unwrap();
+    let resp = app.clone().oneshot(bad_login).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 5. Login with correct password issues a Bearer token.
+    let ok_login = Request::builder()
+        .method("POST")
+        .uri("/api/auth/login")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            r#"{"password":"mi-clave-super-secreta","device_name":"Pixel 9"}"#,
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(ok_login).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let login_v: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let token = login_v["token"].as_str().expect("bearer token").to_string();
+    assert_eq!(login_v["vault_name"], "Kivotos Casa");
+
+    // 6. Remote client with Bearer token succeeds on /api/games.
+    let mut authed = Request::builder()
+        .method("GET")
+        .uri("/api/games")
+        .header("Authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    authed
+        .extensions_mut()
+        .insert(ConnectInfo("192.168.1.50:9999".parse::<SocketAddr>().unwrap()));
+    let resp = app.clone().oneshot(authed).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // 7. QR pairing endpoint returns kivotos://connect URI with Tailscale & Public URLs.
+    let resp = app
+        .oneshot(request_from(
+            "GET",
+            "/api/discovery/qr",
+            "127.0.0.1:1".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let qr: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let uri = qr["connect_uri"].as_str().unwrap();
+    assert!(uri.starts_with("kivotos://connect?"));
+    assert!(uri.contains("ts=http%3A%2F%2F100.64.0.10%3A7300"));
+    assert!(uri.contains("public=https%3A%2F%2Froms.alpefe.me"));
+    assert!(qr["svg"].as_str().unwrap().contains("<svg"));
+}

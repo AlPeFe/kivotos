@@ -27,6 +27,10 @@ mime_guess = { workspace = true }
 rmcp = { version = "2.2.0", features = ["server", "macros", "transport-streamable-http-server", "schemars"] }
 schemars = "1.2.2"
 reqwest = { workspace = true }
+qrcode = { workspace = true }
+sha2 = { workspace = true }
+getrandom = { workspace = true }
+mdns-sd = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

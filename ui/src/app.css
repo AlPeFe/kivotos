@@ -2,59 +2,261 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg: #0b0b10;
-  --bg-alt: #14141c;
-  --cell: #14141c;
-  --cell-hi: #1a1a24;
-  --hairline: #2a2a34;
-  --ink: #e4e4e7;
-  --ink-soft: #9a9aa5;
-  --ink-mute: #6b6b76;
-  --accent: #7c3aed;
-  --accent2: #22d3ee;
-  --green: #4ade80;
-  --red: #e3350d;
-  --radius: 6px;
-  --gap: 12px;
-  --font-pixel: "VT323", "Courier New", monospace;
-  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+/* ── Local Typography (BRAND.md §3 · 100% local, zero external CDNs) ─────── */
+@font-face {
+  font-family: "ArkPixel";
+  src: url("/fonts/ark-pixel-12px-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
 }
 
+@font-face {
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-stretch: 100%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-stretch: 100%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-stretch: 100%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenMono Condensed";
+  src: url("/fonts/OpenMono-CondensedBold.woff2") format("woff2");
+  font-weight: 700;
+  font-stretch: 75%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenMono ExtraCondensed";
+  src: url("/fonts/OpenMono-ExtraCondensedBold.woff2") format("woff2");
+  font-weight: 700;
+  font-stretch: 62.5%;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── Design tokens (BRAND.md: Putty Stone light · Anodized Charcoal dark · 3DS) ── */
+:root {
+  color-scheme: light dark;
+
+  --bg: #d9dad3;
+  --band-bg: #d3d4cd;
+  --surface: #f4f4ef;
+  --screen-bg: #e7e8e2;
+  --tile-bg: #f6f6f2;
+  --well-bg: rgba(248, 249, 245, 0.84);
+  --well-hover: #fbfbf8;
+  --nav-bg: rgba(217, 218, 211, 0.92);
+  --input-bg: #efefea;
+
+  --ink: #1e1f1c;
+  --ink-soft: #43453f;
+  --muted: #676962;
+
+  --bezel: rgba(28, 29, 26, 0.16);
+  --bezel-hi: rgba(255, 255, 255, 0.85);
+  --key-shadow: #b5b7ae;
+  --hairline: rgba(28, 29, 26, 0.14);
+  --hairline-strong: rgba(28, 29, 26, 0.28);
+  --hairline-inner: var(--bezel-hi);
+  --grid-line: rgba(28, 29, 26, 0.075);
+  --dot-line: rgba(28, 29, 26, 0.11);
+
+  /* 3DS signature focus blue & status LED (BRAND.md §2) */
+  --accent: #2b7de9;
+  --ds-cursor: var(--accent);
+  --ds-cursor-glow: rgba(43, 125, 233, 0.24);
+  --led: #2aa36b;
+  --led-glow: rgba(42, 163, 107, 0.35);
+
+  --ds-screen-shadow: inset 0 2px 6px rgba(28, 29, 26, 0.09), 0 1px 0 var(--bezel-hi);
+  --shadow-well: 0 2px 0 var(--key-shadow), 0 6px 16px -12px rgba(28, 29, 26, 0.2);
+  --shadow-well-hover: 0 3px 0 var(--key-shadow), 0 12px 24px -12px rgba(28, 29, 26, 0.26);
+
+  /* Functional micro-pill palette (BRAND.md §4) */
+  --coral-bg: #f58a6c;
+  --coral-ink: #1c0f0c;
+  --amber-bg: #f4d35e;
+  --amber-ink: #1c190c;
+  --lime-bg: #a3e67a;
+  --lime-ink: #111f0a;
+  --sky-bg: #8cc8ff;
+  --sky-ink: #0b1929;
+  --teal-bg: #7ee0c6;
+  --teal-ink: #0a1f1a;
+  --violet-bg: #c6b5ff;
+  --violet-ink: #171029;
+  --pill-ink-bg: #262823;
+  --pill-ink-fg: #f4f5f0;
+
+  --danger-ink: #9c2b23;
+  --danger-bg: rgba(156, 43, 35, 0.09);
+  --danger-border: rgba(156, 43, 35, 0.3);
+  --ok-ink: #1f5c2e;
+  --ok-bg: rgba(31, 92, 46, 0.09);
+  --ok-border: rgba(31, 92, 46, 0.3);
+
+  --radius: 14px;
+  --radius-sm: 9px;
+
+  /* BRAND.md §3 Typography roles */
+  --font-pixel: "ArkPixel", "OpenMono", ui-monospace, monospace;
+  --font-serif: var(--font-pixel);
+  --font-sans: "OpenMono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "OpenMono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono-cond: "OpenMono Condensed", "OpenMono", ui-monospace, monospace;
+  --font-mono-xcond: "OpenMono ExtraCondensed", "OpenMono", ui-monospace, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161715;
+    --band-bg: #111210;
+    --surface: #20221e;
+    --screen-bg: #1a1c19;
+    --tile-bg: #1d1f1c;
+    --well-bg: rgba(34, 36, 32, 0.86);
+    --well-hover: #262924;
+    --nav-bg: rgba(22, 23, 21, 0.92);
+    --input-bg: #181a17;
+
+    --ink: #e8e9e3;
+    --ink-soft: #b6b8b0;
+    --muted: #82857c;
+
+    --bezel: rgba(235, 236, 230, 0.15);
+    --bezel-hi: rgba(255, 255, 255, 0.07);
+    --key-shadow: #0a0b09;
+    --hairline: rgba(235, 236, 230, 0.13);
+    --hairline-strong: rgba(235, 236, 230, 0.25);
+    --hairline-inner: var(--bezel-hi);
+    --grid-line: rgba(235, 236, 230, 0.055);
+    --dot-line: rgba(235, 236, 230, 0.085);
+
+    --accent: #5aa2ff;
+    --ds-cursor: var(--accent);
+    --ds-cursor-glow: rgba(90, 162, 255, 0.28);
+    --led: #49d18e;
+    --led-glow: rgba(73, 209, 142, 0.4);
+
+    --ds-screen-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.52), 0 1px 0 var(--bezel-hi);
+    --shadow-well: 0 3px 0 var(--key-shadow), 0 10px 24px -14px rgba(0, 0, 0, 0.65);
+    --shadow-well-hover: 0 3px 0 var(--key-shadow), 0 14px 28px -12px rgba(0, 0, 0, 0.78);
+
+    --pill-ink-bg: #e8e9e3;
+    --pill-ink-fg: #141513;
+
+    --danger-ink: #f58a6c;
+    --danger-bg: rgba(245, 138, 108, 0.12);
+    --danger-border: rgba(245, 138, 108, 0.34);
+    --ok-ink: #a3e67a;
+    --ok-bg: rgba(163, 230, 122, 0.12);
+    --ok-border: rgba(163, 230, 122, 0.32);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161715;
+  --band-bg: #111210;
+  --surface: #20221e;
+  --screen-bg: #1a1c19;
+  --tile-bg: #1d1f1c;
+  --well-bg: rgba(34, 36, 32, 0.86);
+  --well-hover: #262924;
+  --nav-bg: rgba(22, 23, 21, 0.92);
+  --input-bg: #181a17;
+
+  --ink: #e8e9e3;
+  --ink-soft: #b6b8b0;
+  --muted: #82857c;
+
+  --bezel: rgba(235, 236, 230, 0.15);
+  --bezel-hi: rgba(255, 255, 255, 0.07);
+  --key-shadow: #0a0b09;
+  --hairline: rgba(235, 236, 230, 0.13);
+  --hairline-strong: rgba(235, 236, 230, 0.25);
+  --hairline-inner: var(--bezel-hi);
+  --grid-line: rgba(235, 236, 230, 0.055);
+  --dot-line: rgba(235, 236, 230, 0.085);
+
+  --accent: #5aa2ff;
+  --ds-cursor: var(--accent);
+  --ds-cursor-glow: rgba(90, 162, 255, 0.28);
+  --led: #49d18e;
+  --led-glow: rgba(73, 209, 142, 0.4);
+
+  --ds-screen-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.52), 0 1px 0 var(--bezel-hi);
+  --shadow-well: 0 3px 0 var(--key-shadow), 0 10px 24px -14px rgba(0, 0, 0, 0.65);
+  --shadow-well-hover: 0 3px 0 var(--key-shadow), 0 14px 28px -12px rgba(0, 0, 0, 0.78);
+
+  --pill-ink-bg: #e8e9e3;
+  --pill-ink-fg: #141513;
+
+  --danger-ink: #f58a6c;
+  --danger-bg: rgba(245, 138, 108, 0.12);
+  --danger-border: rgba(245, 138, 108, 0.34);
+  --ok-ink: #a3e67a;
+  --ok-bg: rgba(163, 230, 122, 0.12);
+  --ok-border: rgba(163, 230, 122, 0.32);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
 html,
 body,
 #app {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
   margin: 0;
   color: var(--ink);
   background: var(--bg);
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
-/* ————— crt scanlines (same treatment as alpefe.me) ————— */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 3px);
-  pointer-events: none;
-  z-index: 999;
-}
-
 ::selection {
-  background: rgba(124, 58, 237, 0.35);
+  background: var(--accent);
+  color: #f6f6f2;
 }
 
-@keyframes cell-in {
+:focus-visible {
+  outline: 2px solid var(--ds-cursor);
+  outline-offset: 2px;
+}
+
+@keyframes fade-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -62,404 +264,833 @@ body::before {
   }
 }
 
-@keyframes scan-spin {
+@keyframes ds-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ds-cursor-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--ds-cursor),
+      0 0 0 5px var(--ds-cursor-glow),
+      var(--shadow-well-hover);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--ds-cursor),
+      0 0 0 7px var(--ds-cursor-glow),
+      var(--shadow-well-hover);
+  }
+}
+
+@keyframes spin-slow {
   to {
     transform: rotate(360deg);
   }
 }
 
+/* ── Components ─────────────────────────────────────────────────────────── */
 @layer components {
   .app-shell {
-    min-height: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 74px;
   }
 
+  @media (min-width: 768px) {
+    .app-shell {
+      padding-bottom: 0;
+    }
+  }
+
+  /* 3DS Top System Status Bar */
   .app-nav {
-    @apply sticky top-0 z-30 flex items-center gap-2 border-b px-4 py-3;
-    background: rgba(11, 11, 16, 0.86);
-    border-color: var(--hairline);
-    backdrop-filter: saturate(1.1) blur(14px);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--bezel);
+    box-shadow: inset 0 -1px 0 var(--bezel-hi);
+    backdrop-filter: saturate(1.08) blur(12px);
   }
 
   .app-nav-inner {
-    @apply mx-auto flex w-full max-w-[1180px] items-center gap-3;
+    @apply mx-auto flex w-full max-w-[1180px] items-center gap-2.5 px-4 py-2.5 sm:px-6;
   }
 
-  .app-brand {
-    @apply flex items-center gap-2 text-[19px] tracking-[0.02em];
-    font-family: var(--font-pixel);
-    color: var(--ink);
+  .ds-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    border: 1px solid var(--bezel);
+    background: var(--surface);
+    box-shadow: inset 0 1px 0 var(--bezel-hi);
+    font-family: var(--font-mono-xcond);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
     line-height: 1;
   }
 
-  .app-brand-dot {
-    color: var(--accent);
-    font-weight: 400;
+  .ds-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--led);
+    box-shadow: 0 0 0 2px var(--led-glow);
+    flex-shrink: 0;
   }
 
-  .app-main {
-    @apply mx-auto w-full max-w-[1180px] px-4 py-8;
+  .ds-signal-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 10px;
   }
 
-  .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.18em];
-    font-family: var(--font-mono);
-    color: var(--accent2);
-    letter-spacing: 0.14em;
+  .ds-signal-bars span {
+    width: 2.5px;
+    border-radius: 1px;
+    background: var(--led);
   }
 
-  .eyebrow::before {
-    content: "> ";
-    color: var(--green);
+  .container-arc {
+    @apply mx-auto w-full max-w-[1180px] px-4 sm:px-6;
   }
 
-  .section-title {
-    font-family: var(--font-pixel);
-    font-size: 34px;
-    font-weight: 400;
-    letter-spacing: 0.01em;
-    line-height: 1.05;
-    color: var(--ink);
+  /* Architectural grid band framing the embedded 3DS Upper Screen */
+  .grid-band {
+    background-color: var(--band-bg);
+    background-image:
+      radial-gradient(circle, var(--dot-line) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 16px 16px, 64px 64px, 64px 64px;
+    background-position: 0 0, -1px -1px, -1px -1px;
+    border-bottom: 1px solid var(--bezel);
   }
 
-  .section-subtitle {
-    @apply mt-1 text-[13px];
-    font-family: var(--font-mono);
-    color: var(--ink-soft);
-  }
-
-  .bento {
-    @apply grid;
-    gap: var(--gap);
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @media (min-width: 720px) {
-    .bento {
-      grid-template-columns: repeat(4, 1fr);
-    }
-  }
-
-  @media (min-width: 1040px) {
-    .bento {
-      grid-template-columns: repeat(6, 1fr);
-    }
-  }
-
-  .cell {
+  /* Recessed 3DS Upper Screen */
+  .ds-top-screen {
     position: relative;
-    @apply flex flex-col overflow-hidden border p-5 text-left;
-    background: var(--cell);
-    border-color: var(--hairline);
-    border-radius: var(--radius);
-    transition: background 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
-    animation: cell-in 320ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
+    background: var(--screen-bg);
+    border: 1.5px solid var(--bezel);
+    border-radius: 18px;
+    box-shadow: var(--ds-screen-shadow), 0 10px 26px -18px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+
+  .ds-top-screen::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 13px;
+    border: 1px solid var(--hairline);
+    pointer-events: none;
+  }
+
+  .ds-float-icon {
+    animation: ds-float 3.2s ease-in-out infinite;
+  }
+
+  /* Subtle 3DS Dual-Screen Hinge with L / R shoulder tags (BRAND.md §2) */
+  .ds-hinge {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 7px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .ds-hinge-line {
+    height: 2px;
+    flex: 1;
+    max-width: 160px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent, var(--hairline-strong), transparent);
+  }
+
+  .ds-hinge-pill {
+    font-family: var(--font-mono-cond);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 2px 10px;
+    border-radius: 9999px;
+    border: 1px solid var(--bezel);
+    background: var(--band-bg);
+  }
+
+  .ds-lr {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1px solid var(--bezel);
+    background: var(--surface);
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 2px 0 var(--key-shadow);
+    font-family: var(--font-pixel);
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1;
+  }
+
+  /* 3DS Tactile Cartridge / App Tile */
+  .ds-tile {
+    position: relative;
+    background: var(--tile-bg);
+    border: 1px solid var(--bezel);
+    border-radius: 14px;
+    box-shadow:
+      inset 0 1px 0 var(--bezel-hi),
+      0 3px 0 var(--key-shadow),
+      0 6px 14px -10px rgba(0, 0, 0, 0.22);
+    transition:
+      transform 130ms cubic-bezier(0.2, 0.85, 0.25, 1),
+      border-color 130ms ease,
+      box-shadow 130ms ease,
+      background-color 130ms ease;
+    cursor: pointer;
+    text-align: left;
+    animation: fade-up 220ms cubic-bezier(0.2, 0.85, 0.2, 1) both;
     animation-delay: var(--delay, 0ms);
   }
 
-  .cell.is-interactive {
-    cursor: pointer;
+  .ds-tile:hover,
+  .ds-tile:focus-visible,
+  .ds-tile.is-selected {
+    background: var(--well-hover);
+    border-color: var(--ds-cursor);
+    transform: translateY(-1px);
+    animation: ds-cursor-pulse 1.6s ease-in-out infinite;
   }
 
-  .cell.is-interactive:hover {
-    background: var(--cell-hi);
-    border-color: var(--accent);
-    box-shadow: 3px 3px 0 rgba(124, 58, 237, 0.45);
-    transform: translate(-1px, -1px);
+  .ds-tile:active {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 1px 0 var(--key-shadow);
   }
 
-  .cell.is-interactive:active {
-    transform: translate(0, 0);
-    box-shadow: 1px 1px 0 rgba(124, 58, 237, 0.45);
+  /* 3DS Folder Card (with classic top-left folder tab) */
+  .ds-folder {
+    @apply ds-tile;
+    margin-top: 8px;
   }
 
-  .cell-idx {
-    @apply absolute right-3 top-3 font-mono text-[11px] tracking-tight;
-    font-family: var(--font-mono);
-    color: var(--ink-mute);
+  .ds-folder::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 14px;
+    width: 44px;
+    height: 9px;
+    border-radius: 6px 6px 0 0;
+    background: var(--tile-bg);
+    border: 1px solid var(--bezel);
+    border-bottom: none;
+    transition: border-color 130ms ease;
   }
 
-  .cell-eyebrow {
-    @apply mb-2 font-mono text-[10px] uppercase tracking-[0.16em];
-    font-family: var(--font-mono);
-    color: var(--accent2);
+  .ds-folder:hover::before,
+  .ds-folder:focus-visible::before {
+    border-color: var(--ds-cursor);
   }
 
-  .cell-eyebrow::before {
-    content: "> ";
-    color: var(--green);
+  /* 3DS Cartridge Icon Badge */
+  .ds-cart-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    border: 1px solid var(--bezel);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 0 var(--key-shadow);
+    font-family: var(--font-pixel);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    line-height: 1;
   }
 
-  .cell-title {
-    @apply truncate text-[15px] font-semibold tracking-tight;
-    color: var(--ink);
+  /* 3DS Bottom Touch Dock (mobile / handheld) */
+  .ds-dock {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 6px;
+    border-radius: 16px;
+    background: var(--nav-bg);
+    border: 1px solid var(--bezel);
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 3px 0 var(--key-shadow), 0 10px 26px -8px rgba(0, 0, 0, 0.35);
+    backdrop-filter: saturate(1.1) blur(14px);
   }
 
-  .cell-meta {
-    @apply mt-1 flex items-center gap-2 text-xs;
-    font-family: var(--font-mono);
-    color: var(--ink-soft);
-  }
-
-  .cell-tag {
-    @apply inline-flex items-center rounded border px-1.5 py-px text-[9px] font-semibold uppercase tracking-[0.14em];
-    font-family: var(--font-mono);
-    color: var(--red);
-    border-color: rgba(227, 53, 13, 0.45);
-    background: rgba(227, 53, 13, 0.08);
-  }
-
-  .cell-accent {
-    @apply mb-4 inline-flex h-9 w-9 items-center justify-center rounded text-[11px] font-semibold;
-    background: var(--bg-alt);
-    color: var(--ink);
-    border: 1px solid var(--hairline);
-    font-family: var(--font-mono);
-    letter-spacing: 0.06em;
-  }
-
-  /* ————— featured Pokémon shelf ————— */
-  .cell-pokemon {
-    background: linear-gradient(155deg, #2a1210 0%, #170d0c 100%);
-    border-color: rgba(227, 53, 13, 0.55);
-  }
-
-  .cell-pokemon .cell-accent {
-    color: #ffd23e;
-    border-color: rgba(255, 210, 62, 0.4);
-    background: rgba(227, 53, 13, 0.22);
-  }
-
-  .cell-pokemon .cell-title {
-    color: #ffd9d0;
-  }
-
-  .cell-pokemon.is-interactive:hover {
-    background: linear-gradient(155deg, #331513 0%, #1d0f0d 100%);
-    border-color: var(--red);
-    box-shadow: 3px 3px 0 rgba(227, 53, 13, 0.5);
-  }
-
-  .row-pokemon {
-    border-color: rgba(227, 53, 13, 0.4);
-  }
-
-  .span-2 {
-    grid-column: span 2;
-  }
-
-  .span-3 {
-    grid-column: span 3;
-  }
-
-  .span-4 {
-    grid-column: span 4;
-  }
-
-  .span-6 {
-    grid-column: span 6;
-  }
-
-  @media (min-width: 1040px) {
-    .row-2 {
-      grid-row: span 2;
+  @media (min-width: 768px) {
+    .ds-dock {
+      display: none;
     }
   }
 
-  .hero-cell {
-    @apply cell;
-    background: linear-gradient(155deg, #1b1726 0%, #12101a 100%);
-    border-color: #2d2a3a;
+  .ds-dock-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 44px;
+    border-radius: 11px;
+    font-family: var(--font-pixel);
+    font-size: 11px;
+    color: var(--ink-soft);
+    border: 1px solid transparent;
+    transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
   }
 
-  .hero-cell .cell-title {
-    @apply text-2xl;
-    letter-spacing: -0.02em;
-  }
-
-  .hero-cell .cell-accent {
-    @apply h-12 w-12 text-sm;
-  }
-
-  .btn {
-    @apply inline-flex min-h-[40px] items-center justify-center rounded border px-4 text-[13px] font-semibold transition;
+  .ds-dock-btn.is-active {
+    background: var(--tile-bg);
     color: var(--ink);
-    background: var(--bg-alt);
-    border-color: var(--hairline);
+    border-color: var(--ds-cursor);
+    box-shadow: 0 2px 0 var(--key-shadow), 0 0 0 2px var(--ds-cursor-glow);
+  }
+
+  /* 3DS Bottom Launch Bar (like "Open" / "Manual") */
+  .ds-launch-bar {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 15px;
+    background: var(--band-bg);
+    border: 1px solid var(--bezel);
+    box-shadow: inset 0 1px 0 var(--bezel-hi);
+  }
+
+  @media (min-width: 640px) {
+    .ds-launch-bar {
+      grid-template-columns: 1.4fr 1fr;
+    }
+  }
+
+  /* BRAND.md §3 Typography classes */
+  .brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .brand-wordmark {
+    font-family: var(--font-pixel);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1;
+  }
+
+  .brand-slash {
+    color: var(--muted);
+    margin: 0 4px;
+  }
+
+  .kicker {
+    font-family: var(--font-mono-cond);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .display-h1 {
+    font-family: var(--font-pixel);
+    font-weight: 400;
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+
+  .display-h2 {
+    font-family: var(--font-pixel);
+    font-weight: 400;
+    font-size: clamp(1.15rem, 2vw, 1.5rem);
+    letter-spacing: 0.01em;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .cart-title {
+    font-family: var(--font-pixel);
+    color: var(--ink);
+  }
+
+  .lead-copy {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--ink-soft);
+    line-height: 1.6;
+  }
+
+  .index-num {
+    font-family: var(--font-mono-xcond);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .mono-meta {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Tactile .well module */
+  .well {
+    position: relative;
+    background: var(--well-bg);
+    border: 1px solid var(--bezel);
     border-radius: var(--radius);
-    font-family: var(--font-sans);
+    box-shadow: inset 0 1px 0 var(--bezel-hi), var(--shadow-well);
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 140ms ease,
+      box-shadow 140ms ease;
+    animation: fade-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: var(--delay, 0ms);
   }
 
-  .btn:hover {
-    background: var(--cell-hi);
-    border-color: var(--accent2);
-    box-shadow: 2px 2px 0 rgba(34, 211, 238, 0.35);
-    transform: translate(-1px, -1px);
+  .well-interactive {
+    cursor: pointer;
+    text-align: left;
   }
 
-  .btn:active {
-    transform: translate(0, 0);
-    box-shadow: none;
+  .well-interactive:hover {
+    background: var(--well-hover);
+    border-color: var(--ds-cursor);
+    box-shadow:
+      inset 0 1px 0 var(--bezel-hi),
+      0 0 0 2px var(--ds-cursor-glow),
+      var(--shadow-well-hover);
+    transform: translateY(-1px);
   }
 
-  .btn:disabled,
-  .btn-primary:disabled,
-  .btn-danger:disabled {
+  .well-interactive:active {
+    transform: translateY(1px);
+  }
+
+  /* Monochrome tactile row */
+  .row-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    background: var(--well-bg);
+    border: 1px solid var(--bezel);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 2px 0 var(--key-shadow);
+    text-align: left;
+    transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
+  }
+
+  .row-item-interactive {
+    cursor: pointer;
+  }
+
+  .row-item-interactive:hover {
+    background: var(--well-hover);
+    border-color: var(--ds-cursor);
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 0 0 2px var(--ds-cursor-glow), 0 2px 0 var(--key-shadow);
+  }
+
+  /* Functional micro-pills (OpenMono CondensedBold per BRAND.md §3) */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-family: var(--font-mono-cond);
+    font-weight: 700;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 5px;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .pill-coral {
+    background: var(--coral-bg);
+    color: var(--coral-ink);
+  }
+
+  .pill-amber {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+  }
+
+  .pill-lime {
+    background: var(--lime-bg);
+    color: var(--lime-ink);
+  }
+
+  .pill-sky {
+    background: var(--sky-bg);
+    color: var(--sky-ink);
+  }
+
+  .pill-teal {
+    background: var(--teal-bg);
+    color: var(--teal-ink);
+  }
+
+  .pill-violet {
+    background: var(--violet-bg);
+    color: var(--violet-ink);
+  }
+
+  .pill-ink {
+    background: var(--pill-ink-bg);
+    color: var(--pill-ink-fg);
+  }
+
+  .pill-muted {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--bezel);
+  }
+
+  /* Navigation links (ArkPixel per BRAND.md §3) */
+  .nav-link {
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    color: var(--ink-soft);
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+  }
+
+  .nav-link:hover {
+    color: var(--ink);
+    background: var(--well-bg);
+  }
+
+  .nav-link.is-active {
+    color: var(--ink);
+    background: var(--tile-bg);
+    border-color: var(--ds-cursor);
+    box-shadow: 0 2px 0 var(--key-shadow), 0 0 0 2px var(--ds-cursor-glow);
+  }
+
+  /* Tactile 3DS physical keys (ArkPixel + key-shadow + translateY(1px) press) */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 15px;
+    border-radius: 10px;
+    border: 1px solid var(--bezel);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-pixel);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 2px 0 var(--key-shadow);
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      transform 90ms ease,
+      box-shadow 90ms ease,
+      opacity 120ms ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--well-hover);
+    border-color: var(--ds-cursor);
+    box-shadow: inset 0 1px 0 var(--bezel-hi), 0 0 0 2px var(--ds-cursor-glow), 0 2px 0 var(--key-shadow);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 1px 0 var(--key-shadow);
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
-    opacity: 0.55;
-  }
-
-  .btn:disabled:hover,
-  .btn-primary:disabled:hover,
-  .btn-danger:disabled:hover {
-    background: var(--cell-hi);
-    border-color: var(--hairline);
-    box-shadow: none;
-    transform: none;
-  }
-
-  .scan-spinner {
-    @apply h-4 w-4 shrink-0 rounded-full border-2;
-    border-color: currentColor;
-    border-right-color: transparent;
-    animation: scan-spin 700ms linear infinite;
   }
 
   .btn-primary {
     @apply btn;
-    color: #efeaff;
-    background: #2b2145;
-    border-color: var(--accent);
+    background: var(--pill-ink-bg);
+    color: var(--pill-ink-fg);
+    border-color: var(--pill-ink-bg);
   }
 
-  .btn-primary:hover {
-    background: #382a58;
-    border-color: var(--accent);
-    box-shadow: 2px 2px 0 rgba(124, 58, 237, 0.5);
+  .btn-primary:hover:not(:disabled) {
+    background: var(--pill-ink-bg);
+    border-color: var(--ds-cursor);
+    opacity: 0.94;
+  }
+
+  .btn-accent {
+    @apply btn;
+    background: var(--coral-bg);
+    color: var(--coral-ink);
+    border-color: rgba(28, 15, 12, 0.2);
+  }
+
+  .btn-accent:hover:not(:disabled) {
+    background: var(--coral-bg);
+    border-color: var(--ds-cursor);
+    opacity: 0.96;
   }
 
   .btn-danger {
     @apply btn;
-    color: #ff8a80;
-    background: rgba(220, 38, 38, 0.1);
-    border-color: rgba(220, 38, 38, 0.35);
+    color: var(--danger-ink);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
   }
 
-  .btn-danger:hover {
-    background: rgba(220, 38, 38, 0.18);
-    border-color: rgba(220, 38, 38, 0.5);
-    box-shadow: 2px 2px 0 rgba(220, 38, 38, 0.35);
+  .btn-danger:hover:not(:disabled) {
+    background: var(--danger-bg);
+    border-color: var(--danger-ink);
+    box-shadow: 0 2px 0 var(--key-shadow);
   }
 
   .btn-ghost {
     @apply btn;
-    color: var(--ink-soft);
     background: transparent;
     border-color: transparent;
+    box-shadow: none;
+    color: var(--ink-soft);
   }
 
-  .btn-ghost:hover {
+  .btn-ghost:hover:not(:disabled) {
     color: var(--ink);
-    background: var(--cell-hi);
-    border-color: var(--hairline);
+    background: var(--well-bg);
+    border-color: var(--bezel);
     box-shadow: none;
     transform: none;
   }
 
+  .btn-sm {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 11px;
+  }
+
+  /* Inputs & Form controls (OpenMono) */
   .input {
-    @apply min-h-[42px] w-full rounded border px-3 text-sm outline-none transition;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid var(--bezel);
+    background: var(--input-bg);
     color: var(--ink);
-    background: #0e0e13;
-    border-color: var(--hairline);
-    border-radius: var(--radius);
     font-family: var(--font-mono);
     font-size: 13px;
+    outline: none;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06);
+    transition: border-color 130ms ease, background-color 130ms ease, box-shadow 130ms ease;
   }
 
   .input::placeholder {
-    color: var(--ink-mute);
+    color: var(--muted);
   }
 
   .input:focus {
-    border-color: var(--accent2);
-    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.08);
+    border-color: var(--ds-cursor);
+    background: var(--tile-bg);
+    box-shadow: 0 0 0 3px var(--ds-cursor-glow);
   }
 
   select.input option {
-    background: var(--bg-alt);
+    background: var(--tile-bg);
     color: var(--ink);
   }
 
-  .label {
-    @apply mb-1 block text-[11px] font-semibold uppercase tracking-[0.14em];
-    font-family: var(--font-mono);
-    color: var(--ink-mute);
+  .field-label {
+    display: block;
+    margin-bottom: 5px;
+    font-family: var(--font-mono-cond);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
 
-  .row-list {
-    @apply flex items-center gap-4 rounded border px-4 py-3;
-    background: var(--cell);
-    border-color: var(--hairline);
-    border-radius: var(--radius);
-    transition: background 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+  /* Segmented 3DS key bar */
+  .segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 11px;
+    border: 1px solid var(--bezel);
+    background: var(--band-bg);
+    gap: 2px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   }
 
-  .row-list:hover {
-    background: var(--cell-hi);
-    border-color: var(--accent);
-    box-shadow: 3px 3px 0 rgba(124, 58, 237, 0.4);
-    transform: translate(-1px, -1px);
+  .segmented-btn {
+    min-height: 28px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-family: var(--font-pixel);
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
   }
 
-  .mode-toggle {
-    @apply inline-flex items-center rounded border p-1;
-    background: #0e0e13;
-    border-color: var(--hairline);
-    border-radius: var(--radius);
-  }
-
-  .mode-toggle-btn {
-    @apply min-h-[32px] rounded px-3 text-xs font-semibold transition;
-    font-family: var(--font-mono);
-    color: var(--ink-mute);
-    letter-spacing: 0.04em;
-  }
-
-  .mode-toggle-btn.is-active {
+  .segmented-btn:hover {
     color: var(--ink);
-    background: var(--cell-hi);
-    border: 1px solid var(--hairline);
+  }
+
+  .segmented-btn.is-active {
+    color: var(--ink);
+    background: var(--tile-bg);
+    border-color: var(--ds-cursor);
+    box-shadow: 0 1px 0 var(--key-shadow);
+  }
+
+  /* Cover art 2:3 portrait cartridge frame */
+  .cover-frame {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--band-bg);
+    border: 1px solid var(--bezel);
+  }
+
+  .cover-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 220ms ease;
+  }
+
+  .well-interactive:hover .cover-frame img,
+  .ds-tile:hover .cover-frame img {
+    transform: scale(1.03);
+  }
+
+  /* Alerts */
+  .notice-ok {
+    border: 1px solid var(--ok-border);
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+    border-radius: 11px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .notice-err {
+    border: 1px solid var(--danger-border);
+    background: var(--danger-bg);
+    color: var(--danger-ink);
+    border-radius: 11px;
+    padding: 10px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
   }
 
   .empty-state {
-    @apply rounded border border-dashed p-10 text-center;
-    border-color: var(--hairline);
-    color: var(--ink-mute);
+    border: 1px dashed var(--hairline-strong);
     border-radius: var(--radius);
+    padding: 40px 24px;
+    text-align: center;
+    color: var(--muted);
   }
 
-  .divider {
-    @apply h-px w-full;
-    background: var(--hairline);
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: spin-slow 650ms linear infinite;
+    flex-shrink: 0;
+  }
+
+  /* Technical spec table */
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13px;
+  }
+
+  .spec-row:last-child {
+    border-bottom: none;
+  }
+
+  .spec-key {
+    font-family: var(--font-mono-cond);
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .spec-val {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink);
+    text-align: right;
+    word-break: break-word;
   }
 }
 
-/* ————— keep tailwind utility colors on-palette ————— */
-[class~="text-zinc-100"] { color: var(--ink); }
-[class~="text-zinc-300"] { color: var(--ink-soft); }
-[class~="text-zinc-400"] { color: var(--ink-soft); }
-[class~="text-zinc-500"] { color: var(--ink-mute); }
-[class~="text-cyan-400"] { color: var(--accent2); }
-[class~="text-rose-400"] { color: #ff8a80; }
-[class~="text-rose-300"] { color: #ff8a80; }
-[class~="text-emerald-300"] { color: var(--green); }
-[class~="text-emerald-500"] { color: var(--green); }
-[class~="border-rose-500/30"] { border-color: rgba(255, 138, 128, 0.3); }
-[class~="bg-rose-500/10"] { background: rgba(255, 138, 128, 0.08); }
-[class~="border-emerald-500/30"] { border-color: rgba(74, 222, 128, 0.3); }
-[class~="bg-emerald-500/10"] { background: rgba(74, 222, 128, 0.08); }
-
 @media (prefers-reduced-motion: reduce) {
-  .scan-spinner {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

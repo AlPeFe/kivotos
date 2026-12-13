@@ -7,12 +7,13 @@ pub mod config;
 pub mod db;
 pub mod domain;
 pub mod logging;
+pub mod mods;
 pub mod platform;
 pub mod scanner;
 pub mod title;
 
 pub use config::Config;
 pub use domain::{
-    Game, GameMetadata, Platform, PlatformKey, PlatformSpec, Source, SourceKind,
+    Game, GameMetadata, ItemKind, Platform, PlatformKey, PlatformSpec, Source, SourceKind,
 };
 pub use platform::PLATFORM_SPECS;

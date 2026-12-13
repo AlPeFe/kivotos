@@ -47,18 +47,27 @@ fn header_token(headers: &HeaderMap) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// True if the request arrived via a reverse proxy / tunnel (`X-Forwarded-For`,
+/// `CF-Connecting-IP`, or `Forwarded`), meaning a `127.0.0.1` peer is forwarding
+/// external traffic and must not automatically get loopback admin privileges.
+pub(crate) fn is_proxied(headers: &HeaderMap) -> bool {
+    headers.contains_key("x-forwarded-for")
+        || headers.contains_key("cf-connecting-ip")
+        || headers.contains_key("forwarded")
+}
+
 /// True when the request is allowed to perform admin actions.
 ///
-/// Loopback is always allowed. Remote callers must present the admin token
-/// (env `KIVOTOS_ADMIN_TOKEN` takes precedence; otherwise the `admin_token`
-/// row from the `settings` table). If no token is configured at all, remote
-/// admin access stays locked (loopback-only).
+/// Direct loopback is always allowed. Remote or reverse-proxied callers must
+/// present the admin token (env `KIVOTOS_ADMIN_TOKEN` takes precedence;
+/// otherwise the `admin_token` row from the `settings` table). If no token is
+/// configured at all, remote admin access stays locked (direct loopback only).
 pub async fn is_admin_request(
     state: &AppState,
     addr: &SocketAddr,
     headers: &HeaderMap,
 ) -> bool {
-    if is_loopback(addr) {
+    if is_loopback(addr) && !is_proxied(headers) {
         return true;
     }
     let Some(presented) = header_token(headers) else {

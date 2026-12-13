@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/core", "crates/metadata", "crates/server", "crates/app"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["alex"]
@@ -40,6 +40,9 @@ tray-icon = "0.24"
 qrcode = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 md-5 = "0.10"
+sha2 = "0.10"
+getrandom = "0.2"
+mdns-sd = "0.13"
 
 [profile.release]
 opt-level = 3

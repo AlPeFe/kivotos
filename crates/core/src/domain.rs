@@ -42,6 +42,9 @@ pub struct Platform {
     /// Cached game count (populated by join queries, not stored in the row).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub game_count: Option<i64>,
+    /// Cached mod count (populated by join queries, not stored in the row).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_count: Option<i64>,
 }
 
 /// A registered source folder that gets scanned for ROMs.
@@ -85,7 +88,33 @@ impl SourceKind {
     }
 }
 
-/// A discovered/indexed game (one row in `games`).
+/// Whether a catalog item is a standalone video game or a mod/ROM hack/patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemKind {
+    #[default]
+    Game,
+    Mod,
+}
+
+impl ItemKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemKind::Game => "game",
+            ItemKind::Mod => "mod",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "game" | "games" => Some(Self::Game),
+            "mod" | "mods" | "romhack" | "patch" => Some(Self::Mod),
+            _ => None,
+        }
+    }
+}
+
+/// A discovered/indexed game or mod (one row in `games`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Game {
     pub id: i64,
@@ -106,12 +135,33 @@ pub struct Game {
     /// `None` if never downloaded.
     pub last_downloaded_at: Option<OffsetDateTime>,
     pub discovered_at: OffsetDateTime,
+    /// Auto-detected kind (`game` or `mod`).
+    #[serde(default)]
+    pub item_kind: ItemKind,
+    /// User-set kind override; when `Some`, takes precedence over `item_kind`.
+    #[serde(default)]
+    pub item_kind_override: Option<ItemKind>,
+    /// Optional subtype when this item is a mod (`patch`, `romhack`, `translation`, `mod`).
+    #[serde(default)]
+    pub mod_type: Option<String>,
+    /// Base game id when this item is a mod linked to a video game.
+    #[serde(default)]
+    pub parent_game_id: Option<i64>,
+    /// True when the user manually linked or unlinked `parent_game_id` so rescans
+    /// will not overwrite it.
+    #[serde(default)]
+    pub parent_game_locked: bool,
 }
 
 impl Game {
     /// Effective platform id considering the override.
     pub fn effective_platform_id(&self) -> i64 {
         self.platform_override.unwrap_or(self.platform_id)
+    }
+
+    /// Effective item kind considering the override.
+    pub fn effective_kind(&self) -> ItemKind {
+        self.item_kind_override.unwrap_or(self.item_kind)
     }
 }
 
