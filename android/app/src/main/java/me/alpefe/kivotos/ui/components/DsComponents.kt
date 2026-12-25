@@ -345,7 +345,7 @@ fun DsPill(
     }
 }
 
-/** 3DS Bottom Touch Dock (HOME / Mods / Connect). */
+/** 3DS Bottom Touch Dock (HOME / Mods / Sync / Vault). */
 @Composable
 fun DsBottomDock(
     activeTab: String,
@@ -355,6 +355,7 @@ fun DsBottomDock(
     val items = listOf(
         Triple("home", "⌂", "HOME"),
         Triple("mods", "◈", "Mods"),
+        Triple("sync", "⇅", "Sync"),
         Triple("connect", "⇄", "Vault"),
     )
     Row(

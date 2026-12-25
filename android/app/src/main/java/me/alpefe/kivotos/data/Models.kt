@@ -172,6 +172,134 @@ data class DownloadState(
         get() = if (totalBytes > 0) (bytesRead.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+// ---------------------------------------------------------------------------
+// Optional Server -> Mobile ROM Sync models
+// ---------------------------------------------------------------------------
+
+@Serializable
+data class SyncFolderDto(
+    val key: String,
+    @SerialName("source_id") val sourceId: Long = 0,
+    @SerialName("source_label") val sourceLabel: String = "",
+    @SerialName("folder_path") val folderPath: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("game_count") val gameCount: Long = 0,
+    @SerialName("mod_count") val modCount: Long = 0,
+    @SerialName("total_bytes") val totalBytes: Long = 0,
+    val platforms: List<String> = emptyList(),
+)
+
+@Serializable
+data class SyncManifestRequest(
+    val all: Boolean = false,
+    val platforms: List<String> = emptyList(),
+    val folders: List<String> = emptyList(),
+    @SerialName("game_ids") val gameIds: List<Long> = emptyList(),
+    val kind: String = "game",
+)
+
+@Serializable
+data class SyncManifestItemDto(
+    val id: Long,
+    @SerialName("source_id") val sourceId: Long = 0,
+    @SerialName("folder_path") val folderPath: String = "",
+    @SerialName("relative_path") val relativePath: String = "",
+    @SerialName("file_name") val fileName: String,
+    @SerialName("display_title") val displayTitle: String,
+    val extension: String = "",
+    @SerialName("size_bytes") val sizeBytes: Long = 0,
+    @SerialName("platform_key") val platformKey: String,
+    @SerialName("platform_name") val platformName: String = "",
+    @SerialName("item_kind") val itemKind: String = "game",
+    @SerialName("mod_type") val modType: String? = null,
+)
+
+@Serializable
+data class SyncManifestDto(
+    @SerialName("vault_id") val vaultId: String = "",
+    @SerialName("generated_at") val generatedAt: String = "",
+    @SerialName("total_items") val totalItems: Int = 0,
+    @SerialName("total_bytes") val totalBytes: Long = 0,
+    val items: List<SyncManifestItemDto> = emptyList(),
+)
+
+@Serializable
+enum class SyncScopeMode(val label: String) {
+    SELECTED("Selección"),
+    ALL("Automático todo"),
+}
+
+@Serializable
+data class PinnedSyncRom(
+    val id: Long,
+    val title: String,
+    val fileName: String,
+    val platformKey: String,
+    val sizeBytes: Long = 0,
+)
+
+@Serializable
+data class SyncConfig(
+    val enabled: Boolean = false,
+    val scopeMode: SyncScopeMode = SyncScopeMode.SELECTED,
+    val autoBackground: Boolean = false,
+    val intervalHours: Int = 12,
+    val wifiOnly: Boolean = true,
+    val lanOnly: Boolean = false,
+    val includeMods: Boolean = false,
+    val selectedPlatforms: Set<String> = emptySet(),
+    val selectedFolders: Set<String> = emptySet(),
+    val pinnedRoms: List<PinnedSyncRom> = emptyList(),
+    val lastSyncAtMs: Long? = null,
+    val lastSyncSummary: String? = null,
+) {
+    val selectedGameIds: Set<Long>
+        get() = pinnedRoms.mapTo(LinkedHashSet()) { it.id }
+
+    fun hasAnySelection(): Boolean =
+        scopeMode == SyncScopeMode.ALL ||
+            selectedPlatforms.isNotEmpty() ||
+            selectedFolders.isNotEmpty() ||
+            pinnedRoms.isNotEmpty()
+}
+
+data class SyncPlan(
+    val totalRemote: Int,
+    val alreadyLocal: Int,
+    val toDownload: List<SyncManifestItemDto>,
+    val bytesToDownload: Long,
+)
+
+enum class SyncPhase {
+    IDLE,
+    PLANNING,
+    SYNCING,
+    DONE,
+    ERROR,
+}
+
+data class SyncRunState(
+    val phase: SyncPhase = SyncPhase.IDLE,
+    val currentFile: String = "",
+    val currentPlatform: String = "",
+    val completedFiles: Int = 0,
+    val totalFiles: Int = 0,
+    val skippedFiles: Int = 0,
+    val failedFiles: Int = 0,
+    val currentBytes: Long = 0L,
+    val currentTotalBytes: Long = 0L,
+    val totalBytesDone: Long = 0L,
+    val totalBytesAll: Long = 0L,
+    val message: String? = null,
+) {
+    val overallFraction: Float
+        get() = when {
+            totalBytesAll > 0L -> (totalBytesDone.toFloat() / totalBytesAll.toFloat()).coerceIn(0f, 1f)
+            totalFiles > 0 -> (completedFiles.toFloat() / totalFiles.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
+        }
+}
+
 /** Parse a `kivotos://connect?id=...&name=...&lan=...&ts=...&public=...&auth=0|1` URI. */
 fun parseConnectUri(raw: String, existing: VaultProfile = VaultProfile()): VaultProfile? {
     val trimmed = raw.trim()

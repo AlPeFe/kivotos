@@ -766,3 +766,132 @@ async fn discovery_qr_and_password_bearer_auth_flow() {
     assert!(uri.contains("public=https%3A%2F%2Froms.alpefe.me"));
     assert!(qr["svg"].as_str().unwrap().contains("<svg"));
 }
+
+#[tokio::test]
+async fn sync_folders_and_manifest_filtering() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("vault_roms");
+    write_file(&root.join("GBA/Pokemon/Emerald.gba"), b"12345678").await;
+    write_file(&root.join("GBA/Metroid Zero.gba"), b"123456").await;
+    write_file(&root.join("NDS/Mario Kart DS.nds"), b"1234567890").await;
+    write_file(&root.join("GBA/Pokemon/Emerald Kaizo.ips"), b"1234").await;
+
+    let db = Arc::new(kivotos_core::db::Database::open_in_memory().unwrap());
+    let source_id = {
+        let db = db.clone();
+        let path = root.clone();
+        tokio::task::spawn_blocking(move || {
+            kivotos_core::db::sources::add(
+                &db,
+                kivotos_core::domain::SourceKind::Local,
+                &path,
+                &Some("Mi Vault".to_string()),
+            )
+        })
+        .await
+        .unwrap()
+        .unwrap()
+    };
+    let source = {
+        let db = db.clone();
+        tokio::task::spawn_blocking(move || kivotos_core::db::sources::get(&db, source_id))
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap()
+    };
+    {
+        let db = db.clone();
+        tokio::task::spawn_blocking(move || kivotos_core::scanner::run_scan(&db, &source))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    let cfg = kivotos_core::Config::from_env().unwrap();
+    let app = build_router(AppState::new(db.clone(), cfg));
+
+    // 1. Folders listing includes root, GBA, GBA/Pokemon, and NDS with recursive counts.
+    let resp = app
+        .clone()
+        .oneshot(request("GET", "/api/sync/folders"))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let folders: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let arr = folders.as_array().unwrap();
+    assert!(arr.iter().any(|f| f["key"] == format!("{source_id}:") && f["game_count"] == 3 && f["mod_count"] == 1));
+    assert!(arr.iter().any(|f| f["key"] == format!("{source_id}:GBA") && f["game_count"] == 2 && f["mod_count"] == 1));
+    assert!(arr.iter().any(|f| f["key"] == format!("{source_id}:GBA/Pokemon") && f["game_count"] == 1 && f["mod_count"] == 1));
+    assert!(arr.iter().any(|f| f["key"] == format!("{source_id}:NDS") && f["game_count"] == 1));
+
+    // 2. POST manifest by specific folder (games only by default).
+    let folder_req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/manifest")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "folders": [format!("{source_id}:GBA/Pokemon")],
+                "kind": "game"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(folder_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let m: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(m["total_items"], 1);
+    assert_eq!(m["items"][0]["file_name"], "Emerald.gba");
+    let emerald_id = m["items"][0]["id"].as_i64().unwrap();
+
+    // 3. POST manifest by platform + explicit individual game_id (union, deduplicated).
+    let combo_req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/manifest")
+        .header("Content-Type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "platforms": ["nintendo-ds"],
+                "game_ids": [emerald_id],
+                "kind": "game"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(combo_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let m2: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(m2["total_items"], 2);
+    assert_eq!(m2["total_bytes"], 18); // 8 + 10
+
+    // 4. POST manifest with all=true & kind=all includes games + mods.
+    let all_req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/manifest")
+        .header("Content-Type", "application/json")
+        .body(Body::from(r#"{"all":true,"kind":"all"}"#))
+        .unwrap();
+    let resp = app.clone().oneshot(all_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let m3: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(m3["total_items"], 4);
+    assert_eq!(m3["total_bytes"], 28); // 8 + 6 + 10 + 4
+
+    // 5. GET manifest by platform works too.
+    let resp = app
+        .oneshot(request(
+            "GET",
+            "/api/sync/manifest?platform=nintendo-game-boy-advance&kind=game",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let m4: serde_json::Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(m4["total_items"], 2);
+}

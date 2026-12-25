@@ -22,6 +22,9 @@ import me.alpefe.kivotos.data.LoginResponse
 import me.alpefe.kivotos.data.MetadataStatsDto
 import me.alpefe.kivotos.data.PlatformDto
 import me.alpefe.kivotos.data.RouteKind
+import me.alpefe.kivotos.data.SyncFolderDto
+import me.alpefe.kivotos.data.SyncManifestDto
+import me.alpefe.kivotos.data.SyncManifestRequest
 import me.alpefe.kivotos.data.VaultProfile
 import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -183,6 +186,51 @@ class KivotosApiClient(private val context: Context) {
     }
 
     suspend fun gameDetail(id: Long): GameDto = getJson("/api/games/$id")
+
+    suspend fun syncFolders(): List<SyncFolderDto> = getJson("/api/sync/folders")
+
+    suspend fun syncManifest(request: SyncManifestRequest): SyncManifestDto = withContext(Dispatchers.IO) {
+        if (activeBaseUrl.isBlank()) throw IOException("No active server")
+        val payload = json.encodeToString(request)
+        val req = Request.Builder()
+            .url("$activeBaseUrl/api/sync/manifest")
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (resp.code == 401) throw AuthRequiredException()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}: $body")
+            json.decodeFromString<SyncManifestDto>(body)
+        }
+    }
+
+    /**
+     * Open a streaming HTTP response for a ROM, optionally requesting a byte range
+     * (`Range: bytes=<resumeFrom>-`) for resumable sync transfers.
+     */
+    fun openRomDownloadResponse(romId: Long, resumeFrom: Long = 0L): okhttp3.Response {
+        if (activeBaseUrl.isBlank()) throw IOException("No active server")
+        val reqBuilder = Request.Builder()
+            .url("$activeBaseUrl/api/roms/$romId/download")
+            .get()
+        if (resumeFrom > 0L) {
+            reqBuilder.header("Range", "bytes=$resumeFrom-")
+        }
+        val downloadClient = http.newBuilder()
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build()
+        val resp = downloadClient.newCall(reqBuilder.build()).execute()
+        if (resp.code == 401) {
+            resp.close()
+            throw AuthRequiredException()
+        }
+        if (!resp.isSuccessful && resp.code != 206) {
+            val code = resp.code
+            resp.close()
+            throw IOException("HTTP $code")
+        }
+        return resp
+    }
 
     /**
      * Stream a ROM or mod directly into the user's configured SAF emulator folder (if set)

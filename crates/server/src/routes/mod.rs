@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod metadata;
 pub mod session;
 pub mod static_files;
+pub mod sync;
 
 use std::net::SocketAddr;
 
@@ -35,6 +36,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/games/{id}", get(browse::get_game))
         .route("/api/games/{id}/mods", get(browse::list_game_mods))
         .route("/api/roms/{id}/download", get(download::download_rom))
+        .route("/api/sync/folders", get(sync::list_sync_folders))
+        .route(
+            "/api/sync/manifest",
+            get(sync::get_sync_manifest).post(sync::post_sync_manifest),
+        )
         .route("/api/metadata/stats", get(metadata::get_metadata_stats))
         .route("/media/{game_id}/{file}", get(metadata::serve_media))
         .layer(axum::middleware::from_fn_with_state(
@@ -83,7 +89,7 @@ async fn openapi(State(_state): State<AppState>) -> Json<serde_json::Value> {
         "openapi": "3.0.0",
         "info": {
             "title": "kivotos API",
-            "version": "0.5.0"
+            "version": "0.6.0"
         },
         "paths": {
             "/api/health": { "get": { "summary": "Health probe" } },
@@ -101,6 +107,11 @@ async fn openapi(State(_state): State<AppState>) -> Json<serde_json::Value> {
             "/api/games/{id}": { "get": { "summary": "Get game/mod detail including metadata, parent game, and available mods" } },
             "/api/games/{id}/mods": { "get": { "summary": "List available mods linked to a video game" } },
             "/api/roms/{id}/download": { "get": { "summary": "Download ROM or mod (range supported)" } },
+            "/api/sync/folders": { "get": { "summary": "List indexed server folders for optional ROM sync" } },
+            "/api/sync/manifest": {
+                "get": { "summary": "Build ROM sync manifest via query parameters" },
+                "post": { "summary": "Build ROM sync manifest for selected platforms, folders, ROM IDs, or full catalog" }
+            },
             "/api/sources": {
                 "get": { "summary": "List sources (admin only)" },
                 "post": { "summary": "Add source (admin only)" }

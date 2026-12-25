@@ -42,6 +42,8 @@ import me.alpefe.kivotos.data.DownloadState
 import me.alpefe.kivotos.data.GameDto
 import me.alpefe.kivotos.data.MetadataStatsDto
 import me.alpefe.kivotos.data.PlatformDto
+import me.alpefe.kivotos.data.SyncPhase
+import me.alpefe.kivotos.data.SyncRunState
 import me.alpefe.kivotos.data.formatBytes
 import me.alpefe.kivotos.data.platformGlyph
 import me.alpefe.kivotos.ui.components.DsHinge
@@ -238,16 +240,28 @@ fun PlatformScreen(
     kindFilter: String,
     safFolderSet: Boolean,
     loading: Boolean,
+    selectionMode: Boolean,
+    selectedGameIds: Set<Long>,
+    pinnedSyncIds: Set<Long>,
+    syncRunState: SyncRunState,
     imageLoader: ImageLoader,
     mediaUrl: (String?) -> String?,
     onBack: () -> Unit,
     onSearchChange: (String) -> Unit,
     onKindChange: (String) -> Unit,
     onPickEmulatorFolder: () -> Unit,
+    onToggleSelectionMode: () -> Unit,
+    onToggleSelectGame: (GameDto) -> Unit,
+    onSelectAllVisible: () -> Unit,
+    onClearSelection: () -> Unit,
+    onSyncSelectedNow: () -> Unit,
+    onAddSelectedToSyncList: () -> Unit,
+    onCancelSync: () -> Unit,
     onOpenGame: (GameDto) -> Unit,
 ) {
     val c = LocalKivotosColors.current
     val (pillBg, pillFg) = platformPillColors(platform.key, c)
+    val isSyncBusy = syncRunState.phase == SyncPhase.PLANNING || syncRunState.phase == SyncPhase.SYNCING
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg)) {
         DsTopScreen {
@@ -257,10 +271,17 @@ fun PlatformScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DsKeyButton(text = "← HOME", onClick = onBack)
-                DsKeyButton(
-                    text = if (safFolderSet) "Carpeta emulador ✓" else "Carpeta emulador",
-                    onClick = onPickEmulatorFolder,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DsKeyButton(
+                        text = if (selectionMode) "Listo" else "Seleccionar",
+                        primary = selectionMode,
+                        onClick = onToggleSelectionMode,
+                    )
+                    DsKeyButton(
+                        text = if (safFolderSet) "SAF ✓" else "Carpeta",
+                        onClick = onPickEmulatorFolder,
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -287,9 +308,75 @@ fun PlatformScreen(
                     )
                 }
             }
+
+            if (selectionMode) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DsKeyButton(text = "Todas", onClick = onSelectAllVisible)
+                    DsKeyButton(text = "Ninguna", onClick = onClearSelection)
+                    DsKeyButton(
+                        text = "+ Sync (${selectedGameIds.size})",
+                        enabled = selectedGameIds.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onClick = onAddSelectedToSyncList,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                DsKeyButton(
+                    text = "▶ Sincronizar selección (${selectedGameIds.size})",
+                    accent = true,
+                    enabled = selectedGameIds.isNotEmpty() && !isSyncBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onSyncSelectedNow,
+                )
+            }
+
+            if (isSyncBusy) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { syncRunState.overallFraction },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
+                    color = c.accentBlue,
+                    trackColor = c.bandBg,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${syncRunState.completedFiles}/${syncRunState.totalFiles} · ${syncRunState.currentFile.ifBlank { syncRunState.message.orEmpty() }}",
+                        fontFamily = OpenMonoFamily,
+                        fontSize = 10.sp,
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    DsKeyButton(text = "✕", onClick = onCancelSync)
+                }
+            } else if ((syncRunState.phase == SyncPhase.DONE || syncRunState.phase == SyncPhase.ERROR) && !syncRunState.message.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = syncRunState.message,
+                    fontFamily = OpenMonoFamily,
+                    fontSize = 11.sp,
+                    color = if (syncRunState.phase == SyncPhase.ERROR) c.dangerInk else c.ledGreen,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
-        DsHinge("Touch Deck · ${games.size} Cartridges")
+        DsHinge(
+            if (selectionMode) "Selección · ${selectedGameIds.size} marcadas"
+            else "Touch Deck · ${games.size} Cartridges",
+        )
 
         OutlinedTextField(
             value = search,
@@ -322,7 +409,14 @@ fun PlatformScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(games, key = { it.id }) { g ->
-                    DsTile(onClick = { onOpenGame(g) }) {
+                    val isSelected = selectionMode && g.id in selectedGameIds
+                    val isPinned = g.id in pinnedSyncIds
+                    DsTile(
+                        selected = isSelected,
+                        onClick = {
+                            if (selectionMode) onToggleSelectGame(g) else onOpenGame(g)
+                        },
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -356,6 +450,21 @@ fun PlatformScreen(
                                     )
                                     Text(g.extension, fontFamily = OpenMonoFamily, fontSize = 10.sp, color = c.muted)
                                 }
+                            }
+                            if (isSelected) {
+                                DsPill(
+                                    text = "✓",
+                                    bg = c.limeBg,
+                                    fg = c.limeInk,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                )
+                            } else if (isPinned) {
+                                DsPill(
+                                    text = "SYNC",
+                                    bg = c.tealBg,
+                                    fg = c.tealInk,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                )
                             }
                             if (g.modCount > 0) {
                                 DsPill(
@@ -490,10 +599,12 @@ fun GameDetailScreen(
     loading: Boolean,
     downloadState: DownloadState?,
     safFolderSet: Boolean,
+    pinnedForSync: Boolean,
     imageLoader: ImageLoader,
     mediaUrl: (String?) -> String?,
     onBack: () -> Unit,
     onDownload: (GameDto) -> Unit,
+    onTogglePinForSync: (GameDto) -> Unit,
     onPickEmulatorFolder: (String) -> Unit,
     onOpenGameId: (Long) -> Unit,
 ) {
@@ -586,12 +697,22 @@ fun GameDetailScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            DsKeyButton(
-                text = "▶ Descargar (${formatBytes(game.sizeBytes)})",
-                accent = true,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { onDownload(game) },
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DsKeyButton(
+                    text = "▶ Descargar (${formatBytes(game.sizeBytes)})",
+                    accent = true,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onDownload(game) },
+                )
+                DsKeyButton(
+                    text = if (pinnedForSync) "★ Sync" else "☆ Sync",
+                    primary = pinnedForSync,
+                    onClick = { onTogglePinForSync(game) },
+                )
+            }
 
             if (downloadState != null && downloadState.gameId == game.id) {
                 Spacer(Modifier.height(8.dp))

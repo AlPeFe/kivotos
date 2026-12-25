@@ -37,9 +37,30 @@ class VaultStore(context: Context) {
         ed.apply()
     }
 
+    /** Optional root SAF tree URI used as fallback destination (`<root>/<platformKey>/`) during ROM sync. */
+    fun getSyncRootFolderUri(): String? = prefs.getString(KEY_SYNC_ROOT_FOLDER, null)
+
+    fun setSyncRootFolderUri(uri: String?) {
+        val ed = prefs.edit()
+        if (uri.isNullOrBlank()) ed.remove(KEY_SYNC_ROOT_FOLDER)
+        else ed.putString(KEY_SYNC_ROOT_FOLDER, uri)
+        ed.apply()
+    }
+
+    fun loadSyncConfig(): SyncConfig {
+        val raw = prefs.getString(KEY_SYNC_CONFIG, null) ?: return SyncConfig()
+        return runCatching { json.decodeFromString<SyncConfig>(raw) }.getOrElse { SyncConfig() }
+    }
+
+    fun saveSyncConfig(config: SyncConfig) {
+        prefs.edit().putString(KEY_SYNC_CONFIG, json.encodeToString(config)).apply()
+    }
+
     companion object {
         private const val KEY_PROFILE = "vault_profile"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_FOLDER_PREFIX = "saf_folder_"
+        private const val KEY_SYNC_ROOT_FOLDER = "saf_sync_root"
+        private const val KEY_SYNC_CONFIG = "sync_config"
     }
 }

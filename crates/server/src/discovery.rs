@@ -41,6 +41,14 @@ pub fn random_hex(byte_len: usize) -> String {
     out
 }
 
+/// Best-effort detection of the host's primary LAN IPv4: the local address the
+/// kernel would use to reach the internet (a UDP `connect` sends no packets).
+fn primary_lan_ip() -> Option<String> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("1.1.1.1:80").ok()?;
+    Some(socket.local_addr().ok()?.ip().to_string())
+}
+
 /// Spawn both the mDNS advertiser and the UDP discovery responder in background
 /// tasks. Errors are logged as warnings so discovery never prevents the HTTP
 /// server from booting.
@@ -75,15 +83,26 @@ pub fn spawn_discovery(db: Arc<Database>, http_port: u16) {
                 ("ver", env!("CARGO_PKG_VERSION")),
                 ("auth", if auth_required { "1" } else { "0" }),
             ];
+            // Prefer the primary LAN IPv4 (the source address of the default route).
+            // `enable_addr_auto()` can pick a docker/virtual bridge address on hosts
+            // with many interfaces, advertising an unreachable endpoint over mDNS.
+            let lan_ip = primary_lan_ip();
+            let ip_str = lan_ip.clone().unwrap_or_default();
             let service = match mdns_sd::ServiceInfo::new(
                 MDNS_SERVICE_TYPE,
                 &instance,
                 &host_name,
-                "",
+                ip_str.as_str(),
                 http_port,
                 &props[..],
             ) {
-                Ok(s) => s.enable_addr_auto(),
+                Ok(s) => {
+                    if lan_ip.is_some() {
+                        s
+                    } else {
+                        s.enable_addr_auto()
+                    }
+                }
                 Err(e) => {
                     tracing::warn!(error = %e, "mdns: failed to build service info");
                     return;

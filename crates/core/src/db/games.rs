@@ -424,6 +424,31 @@ pub fn get(db: &Database, id: i64) -> Result<Option<Game>> {
     Ok(row)
 }
 
+/// List all indexed games/mods matching `kind` without pagination, for sync
+/// folder discovery and manifest generation.
+pub fn list_all_for_sync(db: &Database, kind: KindFilter) -> Result<Vec<Game>> {
+    db.with_conn(|conn| {
+        let where_clause = match kind.sql_predicate() {
+            Some(pred) => format!("WHERE {pred}"),
+            None => String::new(),
+        };
+        let sql = format!(
+            "SELECT {SELECT_GAME_COLS}
+             FROM games g
+             {where_clause}
+             ORDER BY g.source_id, g.relative_path COLLATE NOCASE"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map([], row_to_game)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok::<Vec<Game>, rusqlite::Error>(out)
+    })
+    .map_err(Into::into)
+}
+
 /// Set or clear (`None`) the manual platform override for a game.
 pub fn set_platform_override(db: &Database, id: i64, platform_id: Option<i64>) -> Result<()> {
     db.with_conn(|conn| {
